@@ -206,10 +206,22 @@ class TestBuildSummary:
         
         summary = build_summary(drift_df, fairness_data, lime_meta, shap_meta, model_metrics)
         
+    def test_build_summary_with_missing_data(self):
+        """Test building summary with missing data"""
+        # Empty/missing data
+        drift_df = pd.DataFrame()
+        fairness_data = {}
+        lime_meta = {}
+        shap_meta = {}
+        model_metrics = {}
+        
+        summary = build_summary(drift_df, fairness_data, lime_meta, shap_meta, model_metrics)
+        
         # Should still return summary with N/A values
         assert isinstance(summary, dict)
         assert 'Test Set Accuracy' in summary
         assert 'Full Dataset Accuracy' in summary
+        assert 'Fairness Accuracy (test set)' in summary
 
 
 class TestFormatFairnessTable:

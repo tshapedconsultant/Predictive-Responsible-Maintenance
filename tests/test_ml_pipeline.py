@@ -39,18 +39,19 @@ class TestDataLoading:
     
     def test_load_data_success(self):
         """Test successful data loading"""
-        X, y, df, feature_cols, le = load_and_preprocess_data()
+        X, y, df, feature_cols, groups = load_and_preprocess_data()
         
         # Check return types
         assert isinstance(X, pd.DataFrame)
         assert isinstance(y, np.ndarray)
         assert isinstance(df, pd.DataFrame)
         assert isinstance(feature_cols, list)
+        assert isinstance(groups, np.ndarray)
         
         # Check data is not empty
         assert not X.empty
         assert len(y) > 0
-        assert len(feature_cols) == 10
+        assert len(feature_cols) == 9
         
         # Check feature columns match
         assert list(X.columns) == feature_cols
@@ -60,47 +61,39 @@ class TestDataLoading:
     
     def test_feature_engineering(self):
         """Test that engineered features are created"""
-        X, y, df, feature_cols, le = load_and_preprocess_data()
+        X, y, df, feature_cols, groups = load_and_preprocess_data()
         
         # Check engineered features exist
         assert 'Temp_diff' in feature_cols
         assert 'Power [W]' in feature_cols
         assert 'Tool_wear_Torque' in feature_cols
-        assert 'OSF_risk' in feature_cols
+        assert 'OSF_risk' not in feature_cols
         
         # Check feature values are reasonable
         assert X['Temp_diff'].notna().all()
         assert X['Power [W]'].notna().all()
         assert X['Tool_wear_Torque'].notna().all()
-        assert X['OSF_risk'].notna().all()
     
     def test_type_encoding(self):
-        """Test that machine types are encoded correctly"""
-        X, y, df, feature_cols, le = load_and_preprocess_data()
+        """Type stays categorical until the train-only encoder runs."""
+        X, y, df, feature_cols, groups = load_and_preprocess_data()
         
-        # Check Type_encoded exists
-        assert 'Type_encoded' in feature_cols
-        
-        # Check encoded values are integers
-        assert X['Type_encoded'].dtype in [np.int64, np.int32, int]
-        
-        # Check values are in expected range (0, 1, 2)
-        assert set(X['Type_encoded'].unique()) <= {0, 1, 2}
+        assert 'Type' in feature_cols
+        assert 'Type_encoded' not in feature_cols
+        assert set(X['Type'].unique()) <= {'L', 'M', 'H'}
     
     def test_missing_value_handling(self):
-        """Test that missing values are handled"""
-        X, y, df, feature_cols, le = load_and_preprocess_data()
-        
-        # Check no NaN values remain
-        assert not X.isnull().any().any()
+        """Imputation is deferred to train-only preprocessors (not done on full X)."""
+        X, y, df, feature_cols, groups = load_and_preprocess_data()
+        assert list(X.columns) == feature_cols
     
     def test_feature_count(self):
         """Test that correct number of features are created"""
-        X, y, df, feature_cols, le = load_and_preprocess_data()
+        X, y, df, feature_cols, groups = load_and_preprocess_data()
         
-        # Should have exactly 10 features
-        assert len(feature_cols) == 10
-        assert X.shape[1] == 10
+        # Should have 9 features (OSF_risk and IDs / failure flags excluded)
+        assert len(feature_cols) == 9
+        assert X.shape[1] == 9
 
 
 class TestSampleWeights:
@@ -140,11 +133,11 @@ class TestModelTraining:
     def test_train_model_success(self):
         """Test successful model training"""
         # Load data
-        X, y, df, feature_cols, le = load_and_preprocess_data()
+        X, y, df, feature_cols, groups = load_and_preprocess_data()
         
         # Train model
         model, X_train, X_test, y_train, y_test = train_random_forest(
-            X, y, df=None, use_custom_weights=False
+            X, y, df=df, groups=groups, use_custom_weights=False
         )
         
         # Check model is trained
@@ -199,14 +192,14 @@ class TestExplainability:
     def test_lime_explanations_structure(self):
         """Test LIME explanations structure"""
         # Load data and train model
-        X, y, df, feature_cols, le = load_and_preprocess_data()
+        X, y, df, feature_cols, groups = load_and_preprocess_data()
         model, X_train, X_test, y_train, y_test = train_random_forest(
-            X, y, df=None, use_custom_weights=False
+            X, y, df=df, groups=groups, use_custom_weights=False
         )
         
         # Generate LIME explanations
         lime_data = generate_lime_explanations(
-            model, X_train, X_test, y_test, list(X.columns)
+            model, X_train, X_test, y_test, list(X_train.columns)
         )
         
         # Check structure
@@ -216,21 +209,21 @@ class TestExplainability:
         assert 'explanations' in lime_data
         
         # Check feature names match
-        assert len(lime_data['feature_names']) == len(X.columns)
+        assert len(lime_data['feature_names']) == len(X_train.columns)
     
     def test_shap_explanations_structure(self):
         """Test SHAP explanations structure"""
         # Load data and train model
-        X, y, df, feature_cols, le = load_and_preprocess_data()
+        X, y, df, feature_cols, groups = load_and_preprocess_data()
         model, X_train, X_test, y_train, y_test = train_random_forest(
-            X, y, df=None, use_custom_weights=False
+            X, y, df=df, groups=groups, use_custom_weights=False
         )
         
         # Generate SHAP explanations
         readable_names = [col.replace('Type_encoded', 'Type (L/M/H)') 
-                         for col in X.columns]
+                         for col in X_train.columns]
         shap_data = generate_shap_explanations(
-            model, X_train, X_test, y_test, list(X.columns), readable_names
+            model, X_train, X_test, y_test, list(X_train.columns), readable_names
         )
         
         # Check structure
@@ -246,13 +239,13 @@ class TestDriftDetection:
     def test_drift_detection_structure(self):
         """Test drift detection output structure"""
         # Load data and train model
-        X, y, df, feature_cols, le = load_and_preprocess_data()
+        X, y, df, feature_cols, groups = load_and_preprocess_data()
         model, X_train, X_test, y_train, y_test = train_random_forest(
-            X, y, df=None, use_custom_weights=False
+            X, y, df=df, groups=groups, use_custom_weights=False
         )
         
         # Detect drift
-        drift_df = detect_drift(X_train, X_test, list(X.columns))
+        drift_df = detect_drift(X_train, X_test, list(X_train.columns))
         
         # Check structure
         assert isinstance(drift_df, pd.DataFrame)
@@ -269,13 +262,13 @@ class TestFairnessAnalysis:
     def test_fairness_analysis_structure(self):
         """Test fairness analysis output structure"""
         # Load data and train model
-        X, y, df, feature_cols, le = load_and_preprocess_data()
+        X, y, df, feature_cols, groups = load_and_preprocess_data()
         model, X_train, X_test, y_train, y_test = train_random_forest(
-            X, y, df=None, use_custom_weights=False
+            X, y, df=df, groups=groups, use_custom_weights=False
         )
         
         # Analyze fairness
-        fairness_data = analyze_fairness(df, model, X, y)
+        fairness_data = analyze_fairness(model.df_test_, model, X_test, y_test)
         
         # Check structure
         assert isinstance(fairness_data, dict)
@@ -323,19 +316,19 @@ class TestIntegration:
     def test_end_to_end_pipeline(self):
         """Test complete pipeline execution"""
         # Load data
-        X, y, df, feature_cols, le = load_and_preprocess_data()
+        X, y, df, feature_cols, groups = load_and_preprocess_data()
         assert not X.empty
         
         # Train model
         model, X_train, X_test, y_train, y_test = train_random_forest(
-            X, y, df=None, use_custom_weights=False
+            X, y, df=df, groups=groups, use_custom_weights=False
         )
         assert model is not None
         
         # Generate explanations (non-critical, may fail if libraries not installed)
         try:
             lime_data = generate_lime_explanations(
-                model, X_train, X_test, y_test, list(X.columns)
+                model, X_train, X_test, y_test, list(X_train.columns)
             )
             assert isinstance(lime_data, dict)
         except Exception:
@@ -343,18 +336,18 @@ class TestIntegration:
         
         try:
             shap_data = generate_shap_explanations(
-                model, X_train, X_test, y_test, list(X.columns), list(X.columns)
+                model, X_train, X_test, y_test, list(X_train.columns), list(X_train.columns)
             )
             assert isinstance(shap_data, dict)
         except Exception:
             pass  # SHAP may not be available
         
         # Detect drift
-        drift_df = detect_drift(X_train, X_test, list(X.columns))
+        drift_df = detect_drift(X_train, X_test, list(X_train.columns))
         assert isinstance(drift_df, pd.DataFrame)
         
         # Analyze fairness
-        fairness_data = analyze_fairness(df, model, X, y)
+        fairness_data = analyze_fairness(model.df_test_, model, X_test, y_test)
         assert isinstance(fairness_data, dict)
 
 

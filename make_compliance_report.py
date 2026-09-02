@@ -205,8 +205,8 @@ def build_summary(drift_df, fairness_data, lime_meta, shap_meta, model_metrics):
     test_accuracy = (f"{model_metrics.get('accuracy', 0) * 100:.2f}%" 
                     if model_metrics else "N/A")
     
-    # Extract full dataset accuracy (from fairness report)
-    full_dataset_accuracy = (f"{fairness_data.get('overall_accuracy', 0) * 100:.2f}%" 
+    # Fairness overall_* is computed on the held-out test set only.
+    fairness_test_accuracy = (f"{fairness_data.get('overall_accuracy', 0) * 100:.2f}%" 
                             if fairness_data else "N/A")
     
     # Extract additional metrics from fairness report
@@ -224,7 +224,8 @@ def build_summary(drift_df, fairness_data, lime_meta, shap_meta, model_metrics):
     # Return summary dictionary
     return {
         "Test Set Accuracy": test_accuracy,
-        "Full Dataset Accuracy": full_dataset_accuracy,
+        "Full Dataset Accuracy": fairness_test_accuracy,  # key kept; value is test-set fairness
+        "Fairness Accuracy (test set)": fairness_test_accuracy,
         "Precision": precision,
         "Recall": recall,
         "F1 Score": f1_score,
@@ -326,7 +327,7 @@ def main():
     story.append(Paragraph(f"""
     <b>Report Date:</b> {summary['Timestamp']}<br/>
     <b>Test Set Accuracy:</b> {summary['Test Set Accuracy']}<br/>
-    <b>Full Dataset Accuracy:</b> {summary['Full Dataset Accuracy']}<br/>
+    <b>Fairness Accuracy (test set):</b> {summary['Fairness Accuracy (test set)']}<br/>
     <b>Precision:</b> {summary['Precision']}<br/>
     <b>Recall:</b> {summary['Recall']}<br/>
     <b>F1 Score:</b> {summary['F1 Score']}<br/>
@@ -366,6 +367,7 @@ def main():
             # Map feature names for readability
             feature_name_map = {
                 "Type_encoded": "Type (L/M/H)",
+                "Type": "Type (L/M/H)",
                 "Air temperature [K]": "Air temperature [K]",
                 "Process temperature [K]": "Process temperature [K]",
                 "Temp_diff": "Temperature Difference",
@@ -374,7 +376,6 @@ def main():
                 "Tool wear [min]": "Tool wear [min]",
                 "Power [W]": "Power [W]",
                 "Tool_wear_Torque": "Tool Wear × Torque",
-                "OSF_risk": "OSF Risk"
             }
             
             importance_text = "<br/>".join([
@@ -399,8 +400,9 @@ def main():
     • <b>Deployment:</b> Human-in-the-loop and audit logging implemented.<br/>
     • <b>Post-deployment:</b> Continuous drift detection and cross-type performance equity monitoring.<br/>
     • <b>Model Type:</b> Random Forest Classifier (100 trees, max depth 10)<br/>
-    • <b>Features Used:</b> Type (L/M/H), Air Temperature, Process Temperature, Temperature Difference, Rotational Speed, Torque, Tool Wear, Power, Tool Wear×Torque, OSF Risk<br/>
-    • <b>Domain Knowledge:</b> Features engineered based on failure mode physics (HDF, PWF, OSF)<br/>
+    • <b>Features Used:</b> Type (L/M/H), Air Temperature, Process Temperature, Temperature Difference, Rotational Speed, Torque, Tool Wear, Power, Tool Wear×Torque. Identity columns (UDI, Product ID), failure-mode flags (TWF/HDF/PWF/OSF/RNF), and OSF_risk (label reconstruction) are excluded.<br/>
+    • <b>Split protocol:</b> GroupShuffleSplit by UDI; encoder / imputer / scaler fit on train only; metrics reported on the test set.<br/>
+    • <b>Domain Knowledge:</b> Features engineered from sensors (HDF/PWF/OSF physics) without copying the synthetic labeling thresholds<br/>
     • <b>Failure Modes:</b> TWF (120 cases), HDF (115), PWF (95), OSF (98), RNF (5)<br/>
     """, styles["BodyText"]))
     story.append(Spacer(1, 12))
@@ -433,15 +435,15 @@ def main():
     story.append(Spacer(1, 6))
     if fairness_data:
         story.append(Paragraph(
-            f"<b>Overall Model Performance (Full Dataset):</b> Accuracy: {fairness_data.get('overall_accuracy', 0):.2%}, "
+            f"<b>Overall Model Performance (test set):</b> Accuracy: {fairness_data.get('overall_accuracy', 0):.2%}, "
             f"Precision: {fairness_data.get('overall_precision', 0):.2%}, "
             f"Recall: {fairness_data.get('overall_recall', 0):.2%}, "
             f"F1: {fairness_data.get('overall_f1', 0):.2%}",
             styles["BodyText"]
         ))
         story.append(Paragraph(
-            "<b>Note:</b> These metrics are calculated on the full dataset (train + test). "
-            "Test set accuracy (99.10%) is shown in Section 1 for model evaluation purposes.",
+            "<b>Note:</b> These fairness metrics are calculated on the held-out test set only "
+            "(grouped split by UDI). They are not mixed with training rows.",
             styles["BodyText"]
         ))
         story.append(Paragraph(
@@ -513,10 +515,9 @@ def main():
                     f"• Type H failure samples: ~{type_h_failures} (only {type_h_data.get('actual_failure_rate', 0):.1%} of Type H machines)<br/>"
                     f"• Type L failure samples: ~{type_l_failures} ({type_l_data.get('actual_failure_rate', 0):.1%} of Type L machines)<br/>"
                     f"• Type H has <b>{type_l_failures/type_h_failures:.1f}x fewer failure examples</b> than Type L<br/><br/>"
-                    f"With only ~{type_h_failures} Type H failure samples in the entire dataset (~17 in training), "
-                    f"the model cannot learn reliable failure patterns for Type H machines. This is a fundamental "
-                    f"data limitation, not a model limitation. The model achieves 99.10% overall accuracy, "
-                    f"demonstrating strong performance given this constraint.",
+                    f"With only ~{type_h_failures} Type H failure samples in the evaluation split, "
+                    f"the model cannot learn reliable failure patterns for Type H machines. This is a "
+                    f"data limitation, not a license to reuse failure-mode labels or OSF labeling thresholds.",
                     styles["BodyText"]
                 ))
                 story.append(Spacer(1, 6))

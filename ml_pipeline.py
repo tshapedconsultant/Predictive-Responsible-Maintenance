@@ -26,9 +26,10 @@ import pandas as pd  # Data manipulation and analysis (like Excel for Python)
 import numpy as np  # Numerical computing (mathematical operations)
 
 # Machine learning libraries from scikit-learn
-from sklearn.model_selection import train_test_split  # Split data into training and testing sets
+from sklearn.model_selection import GroupShuffleSplit  # Grouped split: no machine/UDI in both sets
 from sklearn.ensemble import RandomForestClassifier  # Random Forest algorithm for predictions
-from sklearn.preprocessing import LabelEncoder  # Convert text categories to numbers (L/M/H -> 0/1/2)
+from sklearn.preprocessing import LabelEncoder, StandardScaler  # Encode Type; scale train-only
+from sklearn.impute import SimpleImputer  # Median imputer fitted on train only
 from sklearn.metrics import (  # Metrics to evaluate model performance
     classification_report,  # Detailed performance report
     confusion_matrix,  # Shows correct vs incorrect predictions
@@ -47,6 +48,54 @@ MIN_DATASET_SIZE = 20  # Minimum samples for meaningful training
 MIN_TRAIN_SIZE = 10     # Minimum samples for training set
 MIN_TEST_SIZE = 5       # Minimum samples for test set
 RECOMMENDED_DATASET_SIZE = 100  # Recommended minimum for stable results
+
+# ---------------------------------------------------------------------------
+# Leakage controls
+# AI4I 2020 labels Machine failure from the five failure-mode flags (TWF/HDF/
+# PWF/OSF/RNF). Those flags are outcomes, not sensors — using them as features
+# is target leakage. UDI / Product ID are row identities. OSF_risk reconstructs
+# the synthetic OSF labeling rule (Tool_wear_Torque vs type-specific thresholds
+# of 11000/12000/13000) and was the main driver of ~99% "accuracy".
+# ---------------------------------------------------------------------------
+FORBIDDEN_FEATURE_COLUMNS = (
+    "UDI",
+    "Product ID",
+    "Machine failure",
+    "TWF",
+    "HDF",
+    "PWF",
+    "OSF",
+    "RNF",
+    "OSF_risk",
+    "OSF_threshold",
+)
+GROUP_COLUMN = "UDI"  # one group = one machine / product row
+RAW_FEATURE_COLUMNS = [
+    "Type",
+    "Air temperature [K]",
+    "Process temperature [K]",
+    "Rotational speed [rpm]",
+    "Torque [Nm]",
+    "Tool wear [min]",
+]
+ENGINEERED_FEATURE_COLUMNS = [
+    "Temp_diff",       # from sensors, not from failure-mode labels
+    "Power [W]",       # from sensors, not from failure-mode labels
+    "Tool_wear_Torque",
+]
+FEATURE_COLUMNS = RAW_FEATURE_COLUMNS + ENGINEERED_FEATURE_COLUMNS
+CONTINUOUS_FEATURE_COLUMNS = [
+    "Air temperature [K]",
+    "Process temperature [K]",
+    "Temp_diff",
+    "Rotational speed [rpm]",
+    "Torque [Nm]",
+    "Tool wear [min]",
+    "Power [W]",
+    "Tool_wear_Torque",
+]
+SPLIT_RANDOM_STATE = 42
+SPLIT_TEST_SIZE = 0.2
 
 # LIME dependency - make it optional with graceful fallback
 # IMPROVEMENT: Pipeline continues without LIME if not available (no hard stop)
@@ -101,40 +150,132 @@ ARTIFACTS.mkdir(exist_ok=True)  # Create artifacts folder if it doesn't exist
 # Configure logging - shows INFO level messages with simple format
 logging.basicConfig(level=logging.INFO, format='%(levelname)s: %(message)s')
 
+
+def assert_no_forbidden_features(columns):
+    """Raise if identity, target, or failure-mode columns leak into X."""
+    leaked = [c for c in columns if c in FORBIDDEN_FEATURE_COLUMNS]
+    if leaked:
+        raise ValueError(
+            "Forbidden columns in the feature matrix (data leakage): "
+            + ", ".join(leaked)
+        )
+
+
+def grouped_train_test_split(X, y, groups, df=None, test_size=SPLIT_TEST_SIZE,
+                             random_state=SPLIT_RANDOM_STATE):
+    """
+    Split so no group (machine UDI) appears in both train and test.
+
+    Random row splits put the same unit's neighbours on both sides of AI4I's
+    sequential generation process. GroupShuffleSplit by UDI is the protocol.
+    """
+    if X is None or len(X) == 0 or len(y) == 0:
+        raise ValueError("Empty dataset provided for splitting.")
+    groups = np.asarray(groups)
+    if len(groups) != len(X):
+        raise ValueError(
+            f"groups length ({len(groups)}) must match X ({len(X)})"
+        )
+    splitter = GroupShuffleSplit(
+        n_splits=1, test_size=test_size, random_state=random_state
+    )
+    train_idx, test_idx = next(splitter.split(X, y, groups))
+    overlap = set(groups[train_idx]) & set(groups[test_idx])
+    if overlap:
+        raise RuntimeError(
+            f"Grouped split leaked {len(overlap)} UDIs into both train and test"
+        )
+    X_train = X.iloc[train_idx].reset_index(drop=True)
+    X_test = X.iloc[test_idx].reset_index(drop=True)
+    y_train = np.asarray(y)[train_idx]
+    y_test = np.asarray(y)[test_idx]
+    df_train = df_test = None
+    if df is not None:
+        df_train = df.iloc[train_idx].reset_index(drop=True)
+        df_test = df.iloc[test_idx].reset_index(drop=True)
+    return X_train, X_test, y_train, y_test, df_train, df_test
+
+
+def fit_train_preprocessors(X_train):
+    """
+    Fit Type encoder, median imputer, and StandardScaler on TRAIN only.
+
+    Fitting on the full dataset (or on test) leaks test-set moments into
+    the features the model sees at training time.
+    """
+    X_train = X_train.copy()
+    encoder = LabelEncoder()
+    if "Type" not in X_train.columns:
+        raise ValueError("Expected 'Type' column before encoding")
+    encoder.fit(X_train["Type"].astype(str))
+    X_train["Type_encoded"] = encoder.transform(X_train["Type"].astype(str))
+    X_train = X_train.drop(columns=["Type"])
+
+    continuous = [c for c in CONTINUOUS_FEATURE_COLUMNS if c in X_train.columns]
+    imputer = SimpleImputer(strategy="median")
+    imputer.fit(X_train[continuous])
+    X_train[continuous] = imputer.transform(X_train[continuous])
+
+    scaler = StandardScaler()
+    scaler.fit(X_train[continuous])
+    X_train[continuous] = scaler.transform(X_train[continuous])
+
+    preprocessor = {
+        "encoder": encoder,
+        "imputer": imputer,
+        "scaler": scaler,
+        "continuous_features": continuous,
+        "fitted_on": "train_only",
+    }
+    assert_no_forbidden_features(X_train.columns)
+    return X_train, preprocessor
+
+
+def transform_with_preprocessors(X, preprocessor):
+    """Apply train-fitted encoder / imputer / scaler. Never refit."""
+    X = X.copy()
+    encoder = preprocessor["encoder"]
+    known = set(encoder.classes_)
+    fallback = encoder.classes_[0]
+    type_str = X["Type"].astype(str)
+    type_str = type_str.where(type_str.isin(known), fallback)
+    X["Type_encoded"] = encoder.transform(type_str)
+    X = X.drop(columns=["Type"])
+    continuous = preprocessor["continuous_features"]
+    X[continuous] = preprocessor["imputer"].transform(X[continuous])
+    X[continuous] = preprocessor["scaler"].transform(X[continuous])
+    assert_no_forbidden_features(X.columns)
+    return X
+
+
 # ============================================================================
 # DATA LOADING AND PREPROCESSING
 # ============================================================================
-def load_and_preprocess_data():
+def load_and_preprocess_data(dataset_path=None, dataframe=None):
     """
-    Load the dataset and prepare it for machine learning.
-    
-    This function:
-    1. Reads the CSV file with machine sensor data
-    2. Validates that all required columns are present
-    3. Converts machine types (L/M/H) to numbers (0/1/2)
-    4. Creates new features based on domain knowledge:
-       - Temperature difference (for heat dissipation failure detection)
-       - Power calculation (for power failure detection)
-       - Tool wear × Torque (for overstrain failure detection)
-    5. Handles missing values
-    
+    Load the dataset and prepare sensor-derived features.
+
+    Type encoding, imputation, and scaling are NOT done here — those
+    transformers are fit on the training split only (see
+    fit_train_preprocessors). OSF_risk is intentionally omitted: it
+    reconstructs the synthetic OSF labeling rule.
+
     Returns:
-        X: Features (input data) - what the model uses to make predictions
-        y: Target (output) - what we want to predict (machine failure: 0 or 1)
-        df: Original dataframe with all columns
-        feature_cols: List of feature names
-        le: Label encoder (converts L/M/H to 0/1/2)
+        X: Feature frame (Type still categorical; no IDs or failure flags)
+        y: Target (Machine failure)
+        df: Full dataframe (for grouping / fairness Type labels)
+        feature_cols: Feature names in X
+        groups: UDI values used for GroupShuffleSplit
     """
     try:
         logging.info("Loading dataset...")
-        dataset_path = BASE_DIR / "dataset" / "ai4i2020.csv"  # Path to data file
-        
-        # Check if file exists
-        if not dataset_path.exists():
-            raise FileNotFoundError(f"Dataset not found at {dataset_path}")
-        
-        # Read CSV file into pandas DataFrame (like a spreadsheet in Python)
-        df = pd.read_csv(dataset_path)
+        if dataframe is not None:
+            df = dataframe.copy()
+        else:
+            dataset_path = Path(dataset_path) if dataset_path else (BASE_DIR / "dataset" / "ai4i2020.csv")
+            if not dataset_path.exists():
+                raise FileNotFoundError(f"Dataset not found at {dataset_path}")
+            df = pd.read_csv(dataset_path)
         
         # Validate data is not empty
         if df.empty:
@@ -167,7 +308,7 @@ def load_and_preprocess_data():
         
         # Validate all required columns exist
         # These columns are needed for the model to work
-        required_cols = ['Type', 'Air temperature [K]', 'Process temperature [K]',
+        required_cols = ['UDI', 'Type', 'Air temperature [K]', 'Process temperature [K]',
                         'Rotational speed [rpm]', 'Torque [Nm]', 'Tool wear [min]',
                         'Machine failure', 'TWF', 'HDF', 'PWF', 'OSF', 'RNF']
         missing_cols = [col for col in required_cols if col not in df.columns]
@@ -180,184 +321,26 @@ def load_and_preprocess_data():
             )
         
         # ====================================================================
-        # DATA ENCODING
+        # FEATURE ENGINEERING (sensor physics only — not labeling rules)
         # ====================================================================
-        # Convert machine types from letters to numbers
-        # L (Low quality) = 0, M (Medium) = 1, H (High) = 2
-        # Machine learning models need numbers, not text
-        le = LabelEncoder()
-        df['Type_encoded'] = le.fit_transform(df['Type'])
-        
-        # ====================================================================
-        # FEATURE ENGINEERING
-        # ====================================================================
-        # Create new features based on domain knowledge about failure modes
-        # This helps the model understand relationships in the data
+        # Temp_diff / Power / Tool_wear_Torque are computed from sensors.
+        # OSF_risk is NOT created: it divides by the exact synthetic OSF
+        # thresholds used to generate the AI4I labels (target leakage).
         try:
-            # Feature 1: Temperature difference
-            # Formula: Temp_diff = Process_temp - Air_temp
-            # Physical meaning: If process temp is too close to air temp, heat can't dissipate
-            # Important for detecting Heat Dissipation Failure (HDF)
-            # HDF occurs when: Temp_diff < 8.6K AND Rotational_speed < 1380 rpm
-            # Domain knowledge: Heat needs temperature gradient to flow away from machine
             df['Temp_diff'] = df['Process temperature [K]'] - df['Air temperature [K]']
-            
-            # Feature 2: Power calculation
-            # Formula: Power [W] = Torque [Nm] × Rotational_speed [rpm] × (2π / 60)
-            # Physical meaning: Power is the product of torque and angular velocity
-            # Conversion: rpm to rad/s = rpm × 2π / 60
-            #   - 2π radians = 360 degrees (full rotation)
-            #   - 60 seconds = 1 minute
-            #   - Example: 1500 rpm = 1500 × 2π / 60 = 157.08 rad/s
-            # Important for detecting Power Failure (PWF)
-            # PWF occurs when: Power < 3500W OR Power > 9000W
-            # Domain knowledge: Machines need sufficient power to operate, but too much causes failure
             df['Power [W]'] = df['Torque [Nm]'] * df['Rotational speed [rpm]'] * 2 * np.pi / 60
-            
-            # Feature 3: Tool wear × Torque
-            # Formula: Tool_wear_Torque = Tool_wear [min] × Torque [Nm]
-            # Physical meaning: Combined stress indicator (cumulative wear × current load)
-            # Units: min·Nm (time × force)
-            # Important for detecting Overstrain Failure (OSF)
-            # OSF occurs when Tool_wear_Torque exceeds type-specific threshold:
-            #   - Type L (Low quality): 11,000 min·Nm
-            #   - Type M (Medium quality): 12,000 min·Nm
-            #   - Type H (High quality): 13,000 min·Nm
-            # Domain knowledge: Higher quality machines can handle more cumulative stress
             df['Tool_wear_Torque'] = df['Tool wear [min]'] * df['Torque [Nm]']
-            
-            # Feature 4: OSF Risk Score
-            # Formula: OSF_risk = Tool_wear_Torque / OSF_threshold
-            # Physical meaning: Normalized stress level
-            # Interpretation:
-            #   - 0.0 to 1.0: Safe operating range
-            #   - > 1.0: At risk of overstrain failure
-            #   - Example: If Tool_wear_Torque = 12,500 and threshold = 12,000, risk = 1.04 (4% over limit)
-            # Type-specific thresholds: L=11000, M=12000, H=13000
-            # Higher quality machines can handle more stress before failing
-            df['OSF_threshold'] = df['Type_encoded'].map({0: 11000, 1: 12000, 2: 13000})
-            # Calculate risk: actual stress / threshold
-            # Values > 1.0 indicate risk of overstrain failure
-            # Handle division by zero: if threshold is 0 or missing, set risk to 0 (safe default)
-            df['OSF_risk'] = df['Tool_wear_Torque'] / df['OSF_threshold'].replace(0, np.nan)
-            # For OSF_risk, NaN occurs only if threshold is 0 (invalid), so 0 is appropriate here
-            df['OSF_risk'] = df['OSF_risk'].fillna(0)
-            
-            # ====================================================================
-            # TYPE H INTERACTION FEATURES (Optional - currently disabled)
-            # ====================================================================
-            # NOTE: Type H interaction features were tested but did not improve FNR disparity.
-            # The root cause is data scarcity: Type H has only ~21 failure samples (~2.1% failure rate)
-            # vs Type L with ~235 failures (~3.9% failure rate). With such limited Type H failure data,
-            # even specialized features cannot help the model learn reliable patterns.
-            # 
-            # These features are kept in the code for future use if more Type H failure data becomes available.
-            # To enable: uncomment below and add features to feature_cols list.
-            #
-            # df['Type_H'] = (df['Type_encoded'] == 2).astype(int)
-            # df['Type_H_Torque'] = df['Type_H'] * df['Torque [Nm]']
-            # df['Type_H_Power'] = df['Type_H'] * df['Power [W]']
-            # df['Type_H_Tool_wear_Torque'] = df['Type_H'] * df['Tool_wear_Torque']
-            # df['Type_H_Rotational_speed'] = df['Type_H'] * df['Rotational speed [rpm]']
-            # df['Type_H_Temp_diff'] = df['Type_H'] * df['Temp_diff']
         except Exception as e:
             logging.error(f"Error in feature engineering: {e}")
             raise
-        
-        # ====================================================================
-        # FEATURE SELECTION
-        # ====================================================================
-        # Select the 10 core features for prediction
-        feature_cols = [
-            'Type_encoded',              # Machine quality type (0, 1, or 2)
-            'Air temperature [K]',       # Ambient temperature
-            'Process temperature [K]',   # Operating temperature
-            'Temp_diff',                 # Temperature difference (engineered)
-            'Rotational speed [rpm]',    # How fast the machine spins
-            'Torque [Nm]',               # Rotational force
-            'Tool wear [min]',           # How long the tool has been used
-            'Power [W]',                 # Calculated power (engineered)
-            'Tool_wear_Torque',          # Combined metric (engineered)
-            'OSF_risk'                   # Overstrain risk score (engineered)
-        ]
-        
-        # Extract features (X) and target (y)
-        X = df[feature_cols].copy()  # Features: what we use to predict
-        
-        # ====================================================================
-        # HANDLE MISSING VALUES (IMPROVED STRATEGY)
-        # ====================================================================
-        # For sensor data, filling with 0 is inappropriate as it introduces artifacts.
-        # Better strategies:
-        # - Continuous sensor features: Use median (robust to outliers)
-        # - Categorical/encoded features: Use mode or a safe default
-        # - Engineered features: Handle based on their specific meaning
-        if X.isnull().any().any():
-            missing_count = X.isnull().sum()
-            total_missing = missing_count.sum()
-            missing_pct = (total_missing / (len(X) * len(X.columns))) * 100
-            
-            logging.warning(
-                f"NaN values detected in features ({total_missing} total, {missing_pct:.2f}% of data). "
-                f"Applying appropriate imputation strategy."
-            )
-            
-            # Define feature types for appropriate imputation
-            # Continuous sensor features (use median - robust to outliers)
-            continuous_features = [
-                'Air temperature [K]',
-                'Process temperature [K]',
-                'Temp_diff',
-                'Rotational speed [rpm]',
-                'Torque [Nm]',
-                'Tool wear [min]',
-                'Power [W]',
-                'Tool_wear_Torque',
-                'OSF_risk'
-            ]
-            
-            # Categorical/encoded features (use mode or safe default)
-            categorical_features = ['Type_encoded']
-            
-            # Apply median imputation for continuous sensor features
-            for col in continuous_features:
-                if col in X.columns and X[col].isnull().any():
-                    missing_count = X[col].isnull().sum()
-                    median_val = X[col].median()
-                    if pd.isna(median_val):
-                        # If median is also NaN (all values missing), use 0 as last resort
-                        logging.warning(f"All values missing for {col}, using 0 as fallback")
-                        X[col] = X[col].fillna(0)
-                    else:
-                        X[col] = X[col].fillna(median_val)
-                        logging.info(f"Filled {missing_count} missing values in '{col}' with median: {median_val:.2f}")
-            
-            # Apply mode imputation for categorical features
-            for col in categorical_features:
-                if col in X.columns and X[col].isnull().any():
-                    missing_count = X[col].isnull().sum()
-                    mode_val = X[col].mode()
-                    if len(mode_val) > 0:
-                        X[col] = X[col].fillna(mode_val[0])
-                        logging.info(f"Filled {missing_count} missing values in '{col}' with mode: {mode_val[0]}")
-                    else:
-                        # If no mode (all values missing), use 0 as safe default
-                        logging.warning(f"All values missing for {col}, using 0 as fallback")
-                        X[col] = X[col].fillna(0)
-            
-            # Final check: if any NaN remain, log warning
-            if X.isnull().any().any():
-                remaining_missing = X.isnull().sum().sum()
-                logging.warning(
-                    f"⚠️  WARNING: {remaining_missing} NaN values remain after imputation. "
-                    f"This may indicate a data quality issue."
-                )
-                # As last resort, fill remaining with 0 (shouldn't happen with proper imputation)
-                X = X.fillna(0)
-        
-        # Target variable: Machine failure (0 = no failure, 1 = failure)
-        # This is what we want the model to predict
+
+        feature_cols = list(FEATURE_COLUMNS)
+        assert_no_forbidden_features(feature_cols)
+        X = df[feature_cols].copy()
+
+        # Missing values are imputed later, on the training split only.
         y = df['Machine failure'].values
+        groups = df[GROUP_COLUMN].values
         
         if len(y) == 0:
             raise ValueError("No target values found in dataset")
@@ -389,13 +372,13 @@ def load_and_preprocess_data():
         
         # Print summary statistics
         logging.info(f"Dataset shape: {df.shape}")
-        logging.info(f"Features: {len(feature_cols)} features")
+        logging.info(f"Features: {len(feature_cols)} features (IDs and failure-mode flags excluded)")
         logging.info(f"Target distribution: {class_dist.to_dict()}")
         if failure_modes:
             logging.info(f"Failure modes: {failure_modes}")
         logging.info(f"Type distribution: {df['Type'].value_counts().to_dict()}")
         
-        return X, y, df, feature_cols, le
+        return X, y, df, feature_cols, groups
     
     except FileNotFoundError as e:
         # IMPROVEMENT: User-friendly error with actionable guidance
@@ -571,29 +554,12 @@ def export_decision_tree_graphviz(model, feature_names, X_train, max_depth=5, tr
 # ============================================================================
 # MODEL TRAINING
 # ============================================================================
-def train_random_forest(X, y, df=None, use_custom_weights=False):
+def train_random_forest(X, y, df=None, use_custom_weights=False, groups=None):
     """
     Train a Random Forest classifier to predict machine failures.
-    
-    Random Forest works by:
-    1. Creating many decision trees (like 100 different "experts")
-    2. Each tree makes a prediction
-    3. The final prediction is the majority vote of all trees
-    
-    This function:
-    1. Splits data into training (80%) and testing (20%) sets
-    2. Trains the model on training data
-    3. Tests the model on test data to measure accuracy
-    4. Saves the trained model and metrics
-    
-    Parameters:
-        X: Feature data (inputs)
-        y: Target data (what to predict - failure or no failure)
-    
-    Returns:
-        rf_model: Trained Random Forest model
-        X_train, X_test: Training and testing features
-        y_train, y_test: Training and testing targets
+
+    Split is grouped by machine UDI. Encoder, imputer, and scaler are fit
+    on the training split only, then applied to test.
     """
     try:
         logging.info("Training Random Forest model...")
@@ -607,7 +573,6 @@ def train_random_forest(X, y, df=None, use_custom_weights=False):
         
         dataset_size = len(X)
         
-        # IMPROVEMENT: Dataset size validation for training
         if dataset_size < MIN_DATASET_SIZE:
             logging.warning(
                 f"⚠️  Dataset size ({dataset_size}) is below minimum ({MIN_DATASET_SIZE}). "
@@ -615,49 +580,18 @@ def train_random_forest(X, y, df=None, use_custom_weights=False):
             )
         
         # ====================================================================
-        # DATA SPLITTING
+        # GROUPED SPLIT (no UDI in both train and test)
         # ====================================================================
-        # Split data: 80% for training, 20% for testing
-        # stratify=y ensures both sets have similar failure rates
-        # Also split df if provided (needed for custom weights)
-        try:
-            if df is not None:
-                # Split with indices to align df_train with X_train
-                train_indices, test_indices = train_test_split(
-                    np.arange(len(X)), test_size=0.2, random_state=42, stratify=y
-                )
-                X_train = X.iloc[train_indices].reset_index(drop=True)
-                X_test = X.iloc[test_indices].reset_index(drop=True)
-                y_train = y[train_indices]
-                y_test = y[test_indices]
-                df_train = df.iloc[train_indices].reset_index(drop=True)
-            else:
-                X_train, X_test, y_train, y_test = train_test_split(
-                    X, y, test_size=0.2, random_state=42, stratify=y
-                )
-                df_train = None
-        except ValueError as e:
-            # If stratification fails (e.g., only one class), try without it
+        if groups is None:
             logging.warning(
-                f"Stratified split failed: {e}. Using non-stratified split. "
-                "This may result in imbalanced train/test sets."
+                "No groups provided; using row index as group id. "
+                "Pass UDI groups to prevent unit leakage."
             )
-            if df is not None:
-                train_indices, test_indices = train_test_split(
-                    np.arange(len(X)), test_size=0.2, random_state=42
-                )
-                X_train = X.iloc[train_indices].reset_index(drop=True)
-                X_test = X.iloc[test_indices].reset_index(drop=True)
-                y_train = y[train_indices]
-                y_test = y[test_indices]
-                df_train = df.iloc[train_indices].reset_index(drop=True)
-            else:
-                X_train, X_test, y_train, y_test = train_test_split(
-                    X, y, test_size=0.2, random_state=42
-                )
-                df_train = None
+            groups = np.arange(len(X))
+        X_train, X_test, y_train, y_test, df_train, df_test = grouped_train_test_split(
+            X, y, groups, df=df
+        )
         
-        # IMPROVEMENT: Validate split results with minimum size requirements
         if len(X_train) < MIN_TRAIN_SIZE:
             raise ValueError(
                 f"Training set too small ({len(X_train)} samples). "
@@ -672,27 +606,27 @@ def train_random_forest(X, y, df=None, use_custom_weights=False):
                 f"Test metrics may be unreliable."
             )
         
-        logging.info(f"✓ Training set: {len(X_train)} samples")
+        logging.info(f"✓ Training set: {len(X_train)} samples (grouped by {GROUP_COLUMN})")
         logging.info(f"✓ Test set: {len(X_test)} samples")
+
+        # ====================================================================
+        # TRAIN-ONLY PREPROCESSORS (encoder, imputer, scaler)
+        # ====================================================================
+        X_train, preprocessor = fit_train_preprocessors(X_train)
+        X_test = transform_with_preprocessors(X_test, preprocessor)
+        if df_train is not None:
+            df_train = df_train.copy()
+            df_train["Type_encoded"] = X_train["Type_encoded"].values
         
         # ====================================================================
         # MODEL TRAINING
         # ====================================================================
         try:
-            # Create Random Forest classifier
-            # n_estimators=100: Use 100 decision trees
-            # max_depth=10: Limit tree depth to prevent overfitting
-            # random_state=42: For reproducible results
-            
-            # Determine class_weight and sample_weight strategy
             if use_custom_weights and df_train is not None:
-                # Use custom sample weights for Type H FNR reduction
-                # Don't use class_weight='balanced' when using custom weights
                 sample_weights = calculate_custom_sample_weights(X_train, y_train, df_train)
                 class_weight = None
                 logging.info("Using custom sample weights (Type H FNR reduction)")
             else:
-                # Standard balanced class weights
                 sample_weights = None
                 class_weight = 'balanced'
                 logging.info("Using standard balanced class weights")
@@ -703,7 +637,6 @@ def train_random_forest(X, y, df=None, use_custom_weights=False):
                 random_state=42,
                 class_weight=class_weight
             )
-            # Train the model on training data
             if sample_weights is not None:
                 rf_model.fit(X_train, y_train, sample_weight=sample_weights)
             else:
@@ -711,6 +644,9 @@ def train_random_forest(X, y, df=None, use_custom_weights=False):
         except Exception as e:
             logging.error(f"Error training model: {e}")
             raise
+
+        rf_model.preprocessor_ = preprocessor
+        rf_model.df_test_ = df_test
         
         # ====================================================================
         # MODEL EVALUATION
@@ -721,7 +657,7 @@ def train_random_forest(X, y, df=None, use_custom_weights=False):
             # Calculate accuracy: percentage of correct predictions
             accuracy = accuracy_score(y_test, y_pred)
             
-            logging.info(f"✓ Model accuracy: {accuracy:.4f} ({accuracy*100:.2f}%)")
+            logging.info(f"✓ Test-set accuracy: {accuracy:.4f} ({accuracy*100:.2f}%)")
             # Generate detailed performance report
             try:
                 logging.info(f"\nClassification Report:\n{classification_report(y_test, y_pred)}")
@@ -747,7 +683,9 @@ def train_random_forest(X, y, df=None, use_custom_weights=False):
             # Save trained model to file (so we can use it later without retraining)
             with open(current_model_path, "wb") as f:
                 pickle.dump(rf_model, f)
-            logging.info("✓ Model saved successfully")
+            with open(ARTIFACTS / "preprocessor.pkl", "wb") as f:
+                pickle.dump(preprocessor, f)
+            logging.info("✓ Model and train-only preprocessor saved")
         except Exception as e:
             logging.error(f"Error saving model: {e}")
             raise
@@ -758,12 +696,29 @@ def train_random_forest(X, y, df=None, use_custom_weights=False):
         try:
             # Create metrics dictionary with performance information
             metrics = {
-                "accuracy": float(accuracy),  # Overall accuracy
-                "train_size": len(X_train),    # Number of training samples
-                "test_size": len(X_test),      # Number of test samples
-                "dataset_size": dataset_size,  # IMPROVEMENT: Track dataset size
-                "feature_importance": {         # Which features matter most
-                    str(col): float(imp) for col, imp in zip(X.columns, rf_model.feature_importances_)
+                "accuracy": float(accuracy),
+                "train_size": len(X_train),
+                "test_size": len(X_test),
+                "dataset_size": dataset_size,
+                "evaluation_set": "test_only",
+                "split_protocol": {
+                    "method": "GroupShuffleSplit",
+                    "group_column": GROUP_COLUMN,
+                    "test_size": SPLIT_TEST_SIZE,
+                    "random_state": SPLIT_RANDOM_STATE,
+                    "preprocessors_fit": "train_only",
+                    "scaler": "StandardScaler",
+                    "imputer": "SimpleImputer(median)",
+                    "encoder": "LabelEncoder(Type)",
+                },
+                "leakage_controls": {
+                    "forbidden_features_excluded": list(FORBIDDEN_FEATURE_COLUMNS),
+                    "osf_risk_excluded": True,
+                    "failure_mode_labels_excluded": True,
+                    "id_columns_excluded": True,
+                },
+                "feature_importance": {
+                    str(col): float(imp) for col, imp in zip(X_train.columns, rf_model.feature_importances_)
                 }
             }
             
@@ -1851,58 +1806,58 @@ def main():
         
         # Step 1: Load and preprocess data
         try:
-            X, y, df, feature_cols, le = load_and_preprocess_data()
+            X, y, df, feature_cols, groups = load_and_preprocess_data()
         except Exception as e:
             logging.error(f"Failed to load data: {e}")
             raise
         
-        # Step 2: Train model
+        # Step 2: Train model (grouped split, train-only preprocessors)
         try:
-            # NOTE: Type H FNR disparity (9.52% vs 3.83% for Type L) is primarily due to
-            # data scarcity: Type H has only ~21 failure samples in the entire dataset (~17 in training).
-            # This is insufficient for the model to learn reliable failure patterns for Type H machines.
-            # The model performs well given this constraint (99.10% overall accuracy).
-            # Custom weights and interaction features were tested but did not improve FNR due to
-            # the fundamental data limitation. Solution requires more Type H failure data collection.
             model, X_train, X_test, y_train, y_test = train_random_forest(
-                X, y, df=None, use_custom_weights=False
+                X, y, df=df, groups=groups, use_custom_weights=False
             )
         except Exception as e:
             logging.error(f"Failed to train model: {e}")
             raise
         
+        trained_features = list(X_train.columns)
+
         # Step 3: Generate LIME explanations (non-critical, continue if fails)
         try:
-            lime_data = generate_lime_explanations(model, X_train, X_test, y_test, list(X.columns))
+            lime_data = generate_lime_explanations(model, X_train, X_test, y_test, trained_features)
         except Exception as e:
             logging.warning(f"LIME generation failed (continuing): {e}")
-            lime_data = {"feature_names": list(X.columns), "class_names": ['No Failure', 'Failure'], "explanations": []}
+            lime_data = {"feature_names": trained_features, "class_names": ['No Failure', 'Failure'], "explanations": []}
         
         # Step 3b: Generate SHAP explanations (non-critical, continue if fails)
-        # Create readable feature names (replace Type_encoded with Type)
         readable_feature_names = []
-        for col in X.columns:
+        for col in trained_features:
             if col == 'Type_encoded':
                 readable_feature_names.append('Type (L/M/H)')
             else:
                 readable_feature_names.append(col)
         
         try:
-            shap_data = generate_shap_explanations(model, X_train, X_test, y_test, list(X.columns), readable_feature_names)
+            shap_data = generate_shap_explanations(model, X_train, X_test, y_test, trained_features, readable_feature_names)
         except Exception as e:
             logging.warning(f"SHAP generation failed (continuing): {e}")
             shap_data = {"feature_names": readable_feature_names, "class_names": ['No Failure', 'Failure'], "explanations": [], "global_importance": {}}
         
         # Step 4: Detect drift (non-critical, continue if fails)
         try:
-            drift_df = detect_drift(X_train, X_test, list(X.columns))
+            drift_df = detect_drift(X_train, X_test, trained_features)
         except Exception as e:
             logging.warning(f"Drift detection failed (continuing): {e}")
             drift_df = pd.DataFrame()
         
-        # Step 5: Analyze fairness (non-critical, continue if fails)
+        # Step 5: Analyze fairness on the TEST set only (not train+test)
         try:
-            fairness_data = analyze_fairness(df, model, X, y)
+            df_test = getattr(model, "df_test_", None)
+            if df_test is None:
+                logging.warning("No df_test_ on model; skipping fairness analysis")
+                fairness_data = {}
+            else:
+                fairness_data = analyze_fairness(df_test, model, X_test, y_test)
         except Exception as e:
             logging.warning(f"Fairness analysis failed (continuing): {e}")
             fairness_data = {}

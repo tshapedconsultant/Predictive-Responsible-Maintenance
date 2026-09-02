@@ -37,11 +37,17 @@ ENV/
 .ipynb_checkpoints
 *.ipynb
 
+# Secrets
+.env
+.env.*
+!.env.example
+
 # Artifacts (keep structure, ignore content)
 artifacts/*.pkl
 artifacts/*.json
 artifacts/*.csv
 artifacts/*.png
+artifacts/*.sha256
 !artifacts/.gitkeep
 
 # Logs
