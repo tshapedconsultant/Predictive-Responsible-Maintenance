@@ -1,0 +1,43 @@
+"""Evidence pack export used by CI artifact upload."""
+
+import hashlib
+import json
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+
+from scripts.export_evidence_pack import (
+    PACK_FILENAME,
+    SIDECAR_FILENAME,
+    encode_pack,
+    export_pack,
+)
+
+
+def test_export_evidence_pack_writes_json_and_sha256(tmp_path):
+    out = tmp_path / "artifacts"
+    pack_path = export_pack(
+        out,
+        git_sha="test-sha",
+        generated_at="2026-09-02T00:00:00Z",
+    )
+    payload = json.loads(pack_path.read_text(encoding="utf-8"))
+    assert payload["pack_version"] == "1.0"
+    assert payload["git_sha"] == "test-sha"
+    assert payload["generated_at"] == "2026-09-02T00:00:00Z"
+    assert payload["split_protocol"]["method"] == "GroupShuffleSplit"
+    assert payload["split_protocol"]["preprocessors_fit"] == "train_only"
+    assert payload["leakage_controls"]["osf_risk_excluded"] is True
+    assert "OSF_risk" in payload["model_card"]["forbidden_features"]
+    assert "UDI" in payload["model_card"]["forbidden_features"]
+
+    digest_line = (out / SIDECAR_FILENAME).read_text(encoding="utf-8").strip()
+    expected = hashlib.sha256(pack_path.read_bytes()).hexdigest()
+    assert digest_line.startswith(expected)
+    assert PACK_FILENAME in digest_line
+
+    # Canonical encoding: re-dump must match bytes (sorted keys + newline).
+    assert pack_path.read_bytes() == encode_pack(payload)
