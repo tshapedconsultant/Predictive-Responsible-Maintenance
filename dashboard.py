@@ -490,6 +490,7 @@ def main():
             if fairness_data:
                 st.json({
                     "Bias Detected": fairness_data.get('bias_detected', False),
+                    "Metrics Scope": fairness_data.get('metrics_scope', 'test_only'),
                     "Overall Accuracy": f"{fairness_data.get('overall_accuracy', 0):.4f}",
                     "Demographic Parity": f"{fairness_data.get('demographic_parity', 0):.4f}",
                     "Timestamp": fairness_data.get('timestamp', 'N/A')

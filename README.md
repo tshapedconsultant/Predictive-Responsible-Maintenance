@@ -23,6 +23,7 @@ GitHub: [tshapedconsultant/Predictive-Responsible-Maintenance](https://github.co
 - [Testing](#testing)
 - [Evidence pack](#evidence-pack)
 - [No-leakage protocol](#no-leakage-protocol)
+- [EU AI Act alignment](#eu-ai-act-alignment-not-certification)
 - [Requirements](#requirements)
 - [Troubleshooting](#troubleshooting)
 - [Contributing](#contributing)
@@ -38,7 +39,7 @@ This project implements an end-to-end machine learning pipeline for predicting m
 - **Fairness Analysis**: Performance evaluation across machine types (L/M/H)
 - **Compliance Reporting**: Automated PDF generation for Responsible AI governance
 
-The pipeline is designed with Responsible AI principles in mind, ensuring transparency, fairness, and compliance with regulatory requirements. Training uses a **grouped split by machine UDI**, **train-only** encoder/imputer/scaler, and **no failure-mode or identity columns** as features. Headline ~99% accuracy on this dataset was a leakage artifact (see [No-leakage protocol](#no-leakage-protocol)); report metrics from `artifacts/model_metrics.json` after a clean run.
+The pipeline is designed with Responsible AI principles in mind: transparency, fairness, and **documented alignment** with regulatory themes — not a certification or conformity assessment. Training uses a **grouped split by machine UDI**, **train-only** encoder/imputer/scaler, and **no failure-mode or identity columns** as features. Headline ~99% accuracy on this dataset was a leakage artifact (see [No-leakage protocol](#no-leakage-protocol) and [EU AI Act alignment](#eu-ai-act-alignment-not-certification)); report metrics from `artifacts/model_metrics.json` after a clean run.
 
 ## ✨ Features
 
@@ -426,11 +427,11 @@ custom_data = safe_load_json(ARTIFACTS / "custom_metrics.json")
 
 ### Compliance Standards
 
-The reports are designed to meet:
-- **EU AI Act** requirements for high-risk AI systems
-- **GDPR** data protection standards
-- **ISO/IEC 23053** framework for AI systems
-- **IEEE 7000** standards for ethical design
+The reports document **alignment themes**, not legal compliance or certification:
+- **EU AI Act** — leakage controls as evidence for Art. 10 / 13 / 15 (see [EU AI Act alignment](#eu-ai-act-alignment-not-certification)); industrial PM is treated as high-risk-adjacent, not as a completed Annex III determination
+- **GDPR** — documentation themes (minimization, purpose limitation); not a legal determination
+- **ISO/IEC 23053** — documentation structure for AI systems
+- **IEEE 7000** — ethical-design documentation themes
 
 ### Key Compliance Features
 
@@ -448,12 +449,12 @@ The reports are designed to meet:
 - **`rf_model_backup_*.pkl`**: Timestamped backups of previous models
 
 ### Metrics & Reports
-- **`model_metrics.json`**: Model performance metrics (test set)
+- **`model_metrics.json`**: Model performance metrics (test set). Example **schema** (not a claimed score — copy numbers from the file after a leakage-safe run):
   ```json
   {
-    "accuracy": 0.0,
-    "train_size": 8000,
-    "test_size": 2000,
+    "accuracy": "<computed on test split>",
+    "train_size": "<int>",
+    "test_size": "<int>",
     "evaluation_set": "test_only",
     "split_protocol": {
       "method": "GroupShuffleSplit",
@@ -463,13 +464,18 @@ The reports are designed to meet:
     "feature_importance": {}
   }
   ```
-  `accuracy` is whatever the current run reports — copy it from the file; do not paste a historical ~99% value.
+  Do not paste a historical ~99% value; that figure was leakage.
 
-- **`fairness_report.json`**: Fairness analysis by machine type
+- **`fairness_report.json`**: Fairness analysis by machine type. Example **schema** (matches the producer; not a claimed score):
   ```json
   {
-    "bias_detected": false,
-    "overall_accuracy": null,
+    "bias_detected": "<boolean>",
+    "metrics_scope": "test_only",
+    "overall_accuracy": "<computed on test split>",
+    "overall_precision": "<computed on test split>",
+    "overall_recall": "<computed on test split>",
+    "overall_f1": "<computed on test split>",
+    "demographic_parity": "<computed on test split>",
     "by_type": {
       "L": {},
       "M": {},
@@ -477,7 +483,7 @@ The reports are designed to meet:
     }
   }
   ```
-  Fairness `overall_*` metrics are computed on the **test split only**.
+  `overall_*` is a real numeric score from the **held-out test split** (the pipeline does not emit `null`). `metrics_scope` makes that explicit.
 
 - **`drift_report.csv`**: Drift detection results per feature
 - **`lime_meta.json`**: LIME explanations for sample predictions
@@ -610,7 +616,7 @@ python scripts/export_evidence_pack.py --out-dir artifacts
 ```
 
 This writes:
-- `artifacts/evidence-pack.json` — canonical JSON (sorted keys) with model card, split protocol, leakage controls, git SHA, UTC timestamp, and `model_metrics.json` when present
+- `artifacts/evidence-pack.json` — canonical JSON (sorted keys) with model card, split protocol, leakage controls, `ai_act_alignment` (Art. 10/13/15 mapping, alignment-only), git SHA, UTC timestamp, and `model_metrics.json` when present
 - `artifacts/evidence-pack.sha256` — `<digest>  evidence-pack.json` for `sha256sum -c`
 
 Verify locally (Git Bash / Linux / macOS / CI):
@@ -633,6 +639,22 @@ On Windows PowerShell you can still generate the pack; integrity is checked in G
 | Test-only evaluation | Accuracy and fairness reports use the held-out test frame only |
 
 `tests/test_no_leakage.py` is the regression net: if those controls are reverted, CI should fail.
+
+## EU AI Act alignment (not certification)
+
+This is **not legal advice**. The repo does **not** claim EU AI Act compliance, certification, or a completed conformity assessment. Industrial predictive maintenance is treated here as **high-risk-adjacent** (Annex III-style) because missed failures can affect safety and operations; whether the Act applies is an operator determination.
+
+Leakage is the concrete failure mode these articles care about: a test set that is not independent of the label or the training distribution produces **non-representative** accuracy, which then misleads users and hides residual risk.
+
+| Leakage failure | AI Act article | Control in this repo |
+| --- | --- | --- |
+| `OSF_risk` / failure-mode flags reconstruct the label; scaler fit on full data; random split by row; metrics on train+test | **Art. 10** Data and data governance | `GroupShuffleSplit` by `UDI`; train-only encoder / imputer / scaler; drop identity and failure-mode columns |
+| Reporting ~99% accuracy that is a leakage artifact | **Art. 13** Transparency / instructions for use | `evaluation_set` / `metrics_scope` = `test_only`; hashed evidence pack; docs show schema, not a headline score |
+| Inflated accuracy hides residual risk of missed failures | **Art. 9** Risk management | Honest test-set metrics; FNR-by-type fairness; drift detection |
+| No replayable record of split, forbidden features, or git SHA | **Art. 11** + **Annex IV** technical documentation | `evidence-pack.json` + SHA-256 — a lightweight Annex IV-style artifact, **not** a full technical file |
+| Leakage-inflated accuracy cited as model quality | **Art. 15** Accuracy, robustness, cybersecurity | Accuracy measured on the held-out grouped test split only |
+
+The evidence pack's `ai_act_alignment` block lists the same article IDs and controls with `role: alignment_only` and `not_a_conformity_assessment: true`.
 
 ## 📋 Requirements
 
@@ -748,7 +770,7 @@ This project includes comprehensive documentation for Responsible AI practices i
 4. **COMPLIANCE_REPORTING.md**
    - Detailed guide to compliance reporting system
    - Evidence pack export
-   - Compliance standards (EU AI Act, GDPR, ISO/IEC 23053)
+   - Compliance standards (EU AI Act alignment for Art. 10/13/15 — not certification)
 
 5. **DASHBOARD_GUIDE.md** / **QUICK_START_DASHBOARD.md** / **DASHBOARD_TROUBLESHOOTING.md**
    - Monitoring dashboard usage and local Streamlit ports

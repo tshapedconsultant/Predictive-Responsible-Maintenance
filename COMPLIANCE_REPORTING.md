@@ -17,7 +17,7 @@ The compliance reporting system generates comprehensive PDF reports for Responsi
 
 The compliance reporting system serves multiple purposes:
 
-1. **Regulatory Compliance**: Meet requirements for AI governance frameworks (EU AI Act, GDPR, ISO/IEC 23053)
+1. **Regulatory alignment**: Document how leakage controls map to EU AI Act Art. 10 / 13 / 15 and related governance themes (GDPR, ISO/IEC 23053). This is **not** a claim of legal compliance or certification.
 2. **Stakeholder Communication**: Provide clear, professional reports for business leaders
 3. **Audit Trail**: Document model performance, fairness, and explainability for auditors
 4. **Transparency**: Demonstrate Responsible AI practices and model accountability
@@ -76,7 +76,7 @@ Independently of the PDF, GitHub Actions exports a JSON evidence pack after test
 python scripts/export_evidence_pack.py --out-dir artifacts
 ```
 
-The pack records the model card, grouped-split protocol, leakage controls, git SHA, and UTC timestamp. `evidence-pack.sha256` must match the JSON bytes (`sha256sum -c`). Download it from the workflow run's Artifacts.
+The pack records the model card, grouped-split protocol, leakage controls, `ai_act_alignment` (Art. 10/13/15 mapping, alignment-only — not a conformity assessment), git SHA, and UTC timestamp. `evidence-pack.sha256` must match the JSON bytes (`sha256sum -c`). Download it from the workflow run's Artifacts.
 
 ## Report Structure
 
@@ -171,7 +171,7 @@ Do not copy historical ~99.10% values; those mixed `OSF_risk` leakage, full-data
 **Purpose**: Ensure fair performance across machine types (L/M/H)
 
 **Contents**:
-- Overall model performance (full dataset)
+- Overall model performance (held-out test set; `metrics_scope=test_only`)
 - Bias detection status
 - Demographic parity metric
 - Performance metrics by machine type:
@@ -285,42 +285,48 @@ timestamp,action,reason,model_prediction,human_decision
 
 ## Compliance Standards
 
-The compliance reporting system is designed to meet:
+These sections are **alignment documentation**, not a claim that the project is certified or that a conformity assessment is complete. None of the checklists below is legal advice.
 
-### EU AI Act (2024)
-- **High-Risk AI Systems**: Predictive maintenance qualifies as high-risk
-- **Requirements Met**:
-  - Risk management system ✅
-  - Data governance ✅
-  - Technical documentation ✅
-  - Record keeping ✅
-  - Transparency ✅
-  - Human oversight ✅
-  - Accuracy and robustness ✅
+### EU AI Act (2024) — alignment, not certification
+
+Industrial predictive maintenance is treated here as **high-risk-adjacent** (Annex III-style) because missed failures can affect safety and operations. Whether the Act applies is an operator determination. This repo does **not** claim EU AI Act compliance.
+
+Data leakage is the concrete failure mode these articles care about: a test set that is not independent of the label or the training distribution produces **non-representative** accuracy.
+
+| Leakage failure | AI Act article | Control in this repo |
+| --- | --- | --- |
+| `OSF_risk` / failure-mode flags reconstruct the label; scaler fit on full data; random split by row; metrics on train+test | **Art. 10** Data and data governance | `GroupShuffleSplit` by `UDI`; train-only encoder / imputer / scaler; drop identity and failure-mode columns |
+| Reporting ~99% accuracy that is a leakage artifact | **Art. 13** Transparency / instructions for use | `evaluation_set` / `metrics_scope` = `test_only`; hashed evidence pack; docs show schema, not a headline score |
+| Inflated accuracy hides residual risk of missed failures | **Art. 9** Risk management | Honest test-set metrics; FNR-by-type fairness; drift detection |
+| No replayable record of split, forbidden features, or git SHA | **Art. 11** + **Annex IV** technical documentation | `evidence-pack.json` + SHA-256 — a lightweight Annex IV-style artifact, **not** a full technical file |
+| Leakage-inflated accuracy cited as model quality | **Art. 15** Accuracy, robustness, cybersecurity | Accuracy measured on the held-out grouped test split only |
+
+The evidence pack field `ai_act_alignment` records the same mapping with `role: alignment_only` and `not_a_conformity_assessment: true`.
 
 ### GDPR (General Data Protection Regulation)
-- **Requirements Met**:
-  - Data minimization ✅
-  - Purpose limitation ✅
-  - Transparency ✅
-  - Accountability ✅
-  - Right to explanation ✅
+
+Documentation themes (not a legal determination):
+- Data minimization
+- Purpose limitation
+- Transparency
+- Accountability
+- Right to explanation
 
 ### ISO/IEC 23053 (2022)
-- **Framework for AI Systems**: Requirements for AI system documentation
-- **Requirements Met**:
-  - System documentation ✅
-  - Performance metrics ✅
-  - Risk assessment ✅
-  - Explainability ✅
+
+Documentation themes for AI system records (not a certification):
+- System documentation
+- Performance metrics
+- Risk assessment
+- Explainability
 
 ### IEEE 7000 (2021)
-- **Ethical Design**: Standards for ethical design of autonomous systems
-- **Requirements Met**:
-  - Ethical considerations ✅
-  - Stakeholder engagement ✅
-  - Transparency ✅
-  - Accountability ✅
+
+Documentation themes for ethical design (not a certification):
+- Ethical considerations
+- Stakeholder engagement
+- Transparency
+- Accountability
 
 ## Customization
 

@@ -276,7 +276,11 @@ class TestFairnessAnalysis:
         if fairness_data:
             # Check required keys
             assert 'bias_detected' in fairness_data
+            assert 'metrics_scope' in fairness_data
+            assert fairness_data['metrics_scope'] == 'test_only'
             assert 'overall_accuracy' in fairness_data
+            assert fairness_data['overall_accuracy'] is not None
+            assert isinstance(fairness_data['overall_accuracy'], (int, float))
             assert 'by_type' in fairness_data
             
             # Check by_type structure

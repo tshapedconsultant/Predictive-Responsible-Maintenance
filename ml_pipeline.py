@@ -56,6 +56,11 @@ RECOMMENDED_DATASET_SIZE = 100  # Recommended minimum for stable results
 # is target leakage. UDI / Product ID are row identities. OSF_risk reconstructs
 # the synthetic OSF labeling rule (Tool_wear_Torque vs type-specific thresholds
 # of 11000/12000/13000) and was the main driver of ~99% "accuracy".
+#
+# EU AI Act alignment (not certification): grouped split + train-only fit +
+# dropping identity/failure-mode columns is Art. 10-style data governance.
+# Honest test-only metrics support Art. 13 transparency and Art. 15 accuracy.
+# See README "EU AI Act alignment" and evidence-pack.ai_act_alignment.
 # ---------------------------------------------------------------------------
 FORBIDDEN_FEATURE_COLUMNS = (
     "UDI",
@@ -1562,13 +1567,15 @@ def analyze_fairness(df, model, X, y):
     6. Demographic Parity: Are failure prediction rates similar across types?
     
     Parameters:
-        df: Original dataframe with Type column
+        df: Test-split dataframe with Type column (not train+test)
         model: Trained model
-        X: Feature data
-        y: Target data
+        X: Test-split feature data
+        y: Test-split target data
     
     Returns:
-        fairness_data: Dictionary with fairness metrics
+        fairness_data: Dictionary with fairness metrics. Always includes
+        metrics_scope="test_only" and a numeric overall_accuracy from this
+        split (never null). Callers must pass the held-out test frame.
     """
     try:
         logging.info("Performing fairness analysis...")
@@ -1755,6 +1762,7 @@ def analyze_fairness(df, model, X, y):
         # ====================================================================
         fairness_data = {
             "bias_detected": bias_detected,
+            "metrics_scope": "test_only",
             "overall_accuracy": float(overall_accuracy),
             "overall_precision": float(overall_precision),
             "overall_recall": float(overall_recall),

@@ -221,10 +221,9 @@ def build_summary(drift_df, fairness_data, lime_meta, shap_meta, model_metrics):
     demographic_parity = (f"{fairness_data.get('demographic_parity', 0) * 100:.2f}%" 
                          if fairness_data else "N/A")
 
-    # Return summary dictionary
+    # Return summary dictionary (test-set metrics only — do not reintroduce train+test accuracy)
     return {
         "Test Set Accuracy": test_accuracy,
-        "Full Dataset Accuracy": fairness_test_accuracy,  # key kept; value is test-set fairness
         "Fairness Accuracy (test set)": fairness_test_accuracy,
         "Precision": precision,
         "Recall": recall,
@@ -341,13 +340,13 @@ def main():
     # Model Performance Section
     story.append(Paragraph("<b>1. Model Performance</b>", styles["Heading3"]))
     if model_metrics:
-        # Note: Model metrics accuracy is from test set; fairness report accuracy is from full dataset
+        # Both model_metrics and fairness_report accuracy are from the held-out test set.
         story.append(Paragraph(f"""
         <b>Test Set Accuracy:</b> {model_metrics.get('accuracy', 0):.2%}<br/>
         <b>Training Samples:</b> {model_metrics.get('train_size', 'N/A')}<br/>
         <b>Test Samples:</b> {model_metrics.get('test_size', 'N/A')}<br/>
-        <b>Dataset Note:</b> AI4I 2020 is a balanced, low-noise synthetic dataset designed for academic benchmarking, hence the high accuracy.<br/>
-        <b>Note:</b> Overall accuracy in Section 4 (Cross-Type Performance Equity) is calculated on the full dataset and may differ slightly from test set accuracy.<br/>
+        <b>Dataset Note:</b> AI4I 2020 is a balanced, low-noise synthetic dataset designed for academic benchmarking; still report the leakage-safe test-set figure, not a historical ~99% leakage artifact.<br/>
+        <b>Note:</b> Overall accuracy in Section 4 (Cross-Type Performance Equity) is calculated on the same held-out test split (`metrics_scope=test_only`).<br/>
         """, styles["BodyText"]))
         
         # Feature importance (which features matter most)

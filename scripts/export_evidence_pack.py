@@ -35,7 +35,7 @@ from ml_pipeline import (  # noqa: E402
     SPLIT_TEST_SIZE,
 )
 
-PACK_VERSION = "1.0"
+PACK_VERSION = "1.1"
 PACK_FILENAME = "evidence-pack.json"
 SIDECAR_FILENAME = "evidence-pack.sha256"
 
@@ -108,6 +108,77 @@ def build_pack(
             "osf_risk_excluded": True,
             "grouped_split_by_udi": True,
             "train_only_scaler_imputer_encoder": True,
+        },
+        "ai_act_alignment": {
+            "role": "alignment_only",
+            "not_a_conformity_assessment": True,
+            "disclaimer": (
+                "Not legal advice. This block maps leakage controls to EU AI Act "
+                "articles for documentation; it does not certify the system or "
+                "complete a conformity assessment."
+            ),
+            "applicability": (
+                "Industrial predictive maintenance is treated as high-risk-adjacent "
+                "(Annex III-style). Operators must assess whether the Act applies."
+            ),
+            "articles": [
+                {
+                    "id": "Art. 10",
+                    "title": "Data and data governance",
+                    "leakage_failure": (
+                        "Leaky split (OSF_risk reconstructing the label, scaler fit "
+                        "on full data, random split by row, metrics on train+test) "
+                        "produces non-representative test performance."
+                    ),
+                    "control": (
+                        "GroupShuffleSplit by UDI; train-only encoder/imputer/scaler; "
+                        "drop identity and failure-mode columns."
+                    ),
+                },
+                {
+                    "id": "Art. 13",
+                    "title": "Transparency",
+                    "leakage_failure": (
+                        "Reporting ~99% accuracy that is an artifact of leakage is misleading."
+                    ),
+                    "control": (
+                        "evaluation_set/metrics_scope=test_only; hashed evidence pack; "
+                        "docs show schema not a headline score."
+                    ),
+                },
+                {
+                    "id": "Art. 9",
+                    "title": "Risk management",
+                    "leakage_failure": (
+                        "Inflated accuracy hides residual risk of missed failures."
+                    ),
+                    "control": (
+                        "Honest test-set metrics; FNR-by-type fairness; drift detection."
+                    ),
+                },
+                {
+                    "id": "Art. 11",
+                    "title": "Technical documentation (Annex IV)",
+                    "leakage_failure": (
+                        "No replayable record of split protocol or forbidden features."
+                    ),
+                    "control": (
+                        "This evidence pack (split protocol, forbidden features, git SHA, "
+                        "SHA-256) is a lightweight Annex IV-style artifact, not a full "
+                        "technical file."
+                    ),
+                },
+                {
+                    "id": "Art. 15",
+                    "title": "Accuracy, robustness, cybersecurity",
+                    "leakage_failure": (
+                        "Leakage-inflated accuracy is not a valid accuracy demonstration."
+                    ),
+                    "control": (
+                        "Accuracy measured on the held-out grouped test split only."
+                    ),
+                },
+            ],
         },
         "metrics": metrics or {},
     }

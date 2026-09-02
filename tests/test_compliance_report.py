@@ -189,7 +189,8 @@ class TestBuildSummary:
         # Check structure
         assert isinstance(summary, dict)
         assert 'Test Set Accuracy' in summary
-        assert 'Full Dataset Accuracy' in summary
+        assert 'Fairness Accuracy (test set)' in summary
+        assert 'Full Dataset Accuracy' not in summary
         assert 'Drift' in summary
         assert 'Cross-Type Performance Equity' in summary
         assert 'Explainability' in summary
@@ -220,8 +221,8 @@ class TestBuildSummary:
         # Should still return summary with N/A values
         assert isinstance(summary, dict)
         assert 'Test Set Accuracy' in summary
-        assert 'Full Dataset Accuracy' in summary
         assert 'Fairness Accuracy (test set)' in summary
+        assert 'Full Dataset Accuracy' not in summary
 
 
 class TestFormatFairnessTable:
@@ -352,6 +353,8 @@ class TestDataValidation:
                 # Check required keys
                 assert 'bias_detected' in fairness_data
                 assert 'overall_accuracy' in fairness_data
+                assert fairness_data['overall_accuracy'] is not None
+                assert fairness_data.get('metrics_scope') == 'test_only'
                 assert 'by_type' in fairness_data
                 
                 # Check by_type structure

@@ -25,7 +25,7 @@ def test_export_evidence_pack_writes_json_and_sha256(tmp_path):
         generated_at="2026-09-02T00:00:00Z",
     )
     payload = json.loads(pack_path.read_text(encoding="utf-8"))
-    assert payload["pack_version"] == "1.0"
+    assert payload["pack_version"] == "1.1"
     assert payload["git_sha"] == "test-sha"
     assert payload["generated_at"] == "2026-09-02T00:00:00Z"
     assert payload["split_protocol"]["method"] == "GroupShuffleSplit"
@@ -33,6 +33,11 @@ def test_export_evidence_pack_writes_json_and_sha256(tmp_path):
     assert payload["leakage_controls"]["osf_risk_excluded"] is True
     assert "OSF_risk" in payload["model_card"]["forbidden_features"]
     assert "UDI" in payload["model_card"]["forbidden_features"]
+    alignment = payload["ai_act_alignment"]
+    assert alignment["role"] == "alignment_only"
+    assert alignment["not_a_conformity_assessment"] is True
+    article_ids = {item["id"] for item in alignment["articles"]}
+    assert {"Art. 9", "Art. 10", "Art. 11", "Art. 13", "Art. 15"} <= article_ids
 
     digest_line = (out / SIDECAR_FILENAME).read_text(encoding="utf-8").strip()
     expected = hashlib.sha256(pack_path.read_bytes()).hexdigest()
