@@ -1,6 +1,12 @@
 # Predictive Maintenance ML Pipeline
 
+[![CI](https://github.com/tshapedconsultant/Predictive-Responsible-Maintenance/actions/workflows/ci.yml/badge.svg)](https://github.com/tshapedconsultant/Predictive-Responsible-Maintenance/actions/workflows/ci.yml)
+[![Python 3.11+](https://img.shields.io/badge/python-3.11%2B-3776AB?logo=python&logoColor=white)](https://www.python.org/)
+[![License: GPL-3.0](https://img.shields.io/badge/license-GPL--3.0-blue.svg)](LICENSE)
+
 A comprehensive machine learning pipeline for predictive maintenance with Responsible AI compliance reporting, explainability, drift detection, and fairness analysis.
+
+GitHub: [tshapedconsultant/Predictive-Responsible-Maintenance](https://github.com/tshapedconsultant/Predictive-Responsible-Maintenance)
 
 ## 📋 Table of Contents
 
@@ -15,6 +21,8 @@ A comprehensive machine learning pipeline for predictive maintenance with Respon
 - [Compliance Reporting](#compliance-reporting)
 - [Output Artifacts](#output-artifacts)
 - [Testing](#testing)
+- [Evidence pack](#evidence-pack)
+- [No-leakage protocol](#no-leakage-protocol)
 - [Requirements](#requirements)
 - [Troubleshooting](#troubleshooting)
 - [Contributing](#contributing)
@@ -30,18 +38,18 @@ This project implements an end-to-end machine learning pipeline for predicting m
 - **Fairness Analysis**: Performance evaluation across machine types (L/M/H)
 - **Compliance Reporting**: Automated PDF generation for Responsible AI governance
 
-The pipeline is designed with Responsible AI principles in mind, ensuring transparency, fairness, and compliance with regulatory requirements.
+The pipeline is designed with Responsible AI principles in mind, ensuring transparency, fairness, and compliance with regulatory requirements. Training uses a **grouped split by machine UDI**, **train-only** encoder/imputer/scaler, and **no failure-mode or identity columns** as features. Headline ~99% accuracy on this dataset was a leakage artifact (see [No-leakage protocol](#no-leakage-protocol)); report metrics from `artifacts/model_metrics.json` after a clean run.
 
 ## ✨ Features
 
 ### Core ML Pipeline
-- **Random Forest Model**: Predicts machine failures using 10 engineered features
-- **Feature Engineering**: Domain-specific features based on failure mode physics
-  - Temperature difference (Heat Dissipation Failure detection)
-  - Power calculation (Power Failure detection)
-  - Tool wear × Torque (Overstrain Failure detection)
-  - OSF Risk Score (normalized stress level)
-- **Model Performance**: ~99% accuracy with balanced class weights
+- **Random Forest Model**: Predicts machine failures using 9 sensor-derived features (Type + 5 sensors + 3 engineered)
+- **Feature Engineering**: Domain-specific features from sensors (not from failure-mode labels)
+  - Temperature difference (Heat Dissipation Failure physics)
+  - Power calculation (Power Failure physics)
+  - Tool wear × Torque (Overstrain Failure physics)
+- **No-leakage split**: GroupShuffleSplit by `UDI`; encoder / imputer / `StandardScaler` fit on train only
+- **Metrics**: Always read the current test-set numbers from `artifacts/model_metrics.json` — do not reuse historical ~99% figures
 
 ### Explainability
 - **LIME (Local Interpretable Model-agnostic Explanations)**: Local explanations for individual predictions
@@ -75,13 +83,13 @@ The pipeline is designed with Responsible AI principles in mind, ensuring transp
 ## 🚀 Installation
 
 ### Prerequisites
-- Python 3.8 or higher
+- Python 3.11 or higher (CI runs 3.11 and 3.12)
 - pip package manager
 
 ### Step 1: Clone the Repository
 ```bash
-git clone <repository-url>
-cd "predictive manteiance"
+git clone https://github.com/tshapedconsultant/Predictive-Responsible-Maintenance.git
+cd Predictive-Responsible-Maintenance
 ```
 
 ### Step 2: Install Dependencies
@@ -160,7 +168,7 @@ The dashboard provides real-time monitoring of:
 ## 📁 Project Structure
 
 ```
-predictive-manteiance/
+Predictive-Responsible-Maintenance/
 │
 ├── ml_pipeline.py              # Main ML pipeline script
 ├── make_compliance_report.py   # Compliance report generator
@@ -169,16 +177,23 @@ predictive-manteiance/
 ├── requirements.txt            # Python dependencies
 ├── README.md                   # This file
 │
+├── .github/workflows/ci.yml    # pytest + evidence-pack artifact
+├── scripts/
+│   └── export_evidence_pack.py # Deterministic JSON pack + sha256 sidecar
+│
 ├── dataset/
 │   └── ai4i2020.csv            # Training dataset
 │
-├── artifacts/                  # Generated outputs
+├── artifacts/                  # Generated outputs (gitignored content)
 │   ├── rf_model.pkl            # Trained model
-│   ├── model_metrics.json     # Performance metrics
+│   ├── preprocessor.pkl        # Train-only encoder / imputer / scaler
+│   ├── model_metrics.json     # Test-set performance metrics
+│   ├── evidence-pack.json      # CI audit snapshot
+│   ├── evidence-pack.sha256    # SHA-256 of the pack bytes
 │   ├── lime_meta.json          # LIME explanations
 │   ├── shap_meta.json          # SHAP explanations
 │   ├── drift_report.csv        # Drift detection results
-│   ├── fairness_report.json    # Fairness analysis
+│   ├── fairness_report.json    # Fairness analysis (test set)
 │   └── *.png                   # SHAP visualizations
 │
 ├── logs/                       # Human oversight logs
@@ -186,7 +201,9 @@ predictive-manteiance/
 │
 ├── tests/                      # Unit tests
 │   ├── test_ml_pipeline.py     # Tests for ML pipeline
-│   └── test_compliance_report.py # Tests for report generation
+│   ├── test_no_leakage.py      # Grouped split / train-only fit / forbidden features
+│   ├── test_export_evidence_pack.py
+│   └── test_compliance_report.py
 │
 └── compliance_report.pdf       # Generated compliance report
 ```
@@ -248,17 +265,18 @@ Modify `make_compliance_report.py` to:
 - **Class Weight**: Balanced (handles class imbalance)
 - **Random State**: 42 (reproducibility)
 
-### Features (10 total)
-1. `Type_encoded` - Machine quality type (0=L, 1=M, 2=H)
+### Features (9 total)
+1. `Type` — machine quality type (encoded to `Type_encoded` **after** the grouped split, encoder fit on train only)
 2. `Air temperature [K]` - Ambient temperature
 3. `Process temperature [K]` - Operating temperature
-4. `Temp_diff` - Temperature difference (engineered)
+4. `Temp_diff` - Temperature difference (engineered from sensors)
 5. `Rotational speed [rpm]` - Machine rotation speed
 6. `Torque [Nm]` - Rotational force
 7. `Tool wear [min]` - Cumulative tool usage time
-8. `Power [W]` - Calculated power (engineered)
-9. `Tool_wear_Torque` - Combined stress metric (engineered)
-10. `OSF_risk` - Overstrain failure risk score (engineered)
+8. `Power [W]` - Calculated power (engineered from sensors)
+9. `Tool_wear_Torque` - Combined stress metric (engineered from sensors)
+
+**Never used as features:** `UDI`, `Product ID`, `Machine failure`, `TWF`, `HDF`, `PWF`, `OSF`, `RNF`, and `OSF_risk` (the last one reconstructed the synthetic OSF labeling thresholds).
 
 ### Feature Engineering Details
 
@@ -283,11 +301,8 @@ Tool_wear_Torque = Tool_wear [min] × Torque [Nm]
 - Critical for detecting Overstrain Failure (OSF)
 - OSF thresholds: L=11,000, M=12,000, H=13,000 min·Nm
 
-**OSF Risk Score:**
-```
-OSF_risk = Tool_wear_Torque / OSF_threshold
-```
-- Normalized stress level (0.0-1.0 = safe, >1.0 = at risk)
+**OSF labeling rule (dataset generation — not a model feature):**
+AI4I marks overstrain failure when `Tool_wear_Torque` exceeds type-specific thresholds (L=11,000, M=12,000, H=13,000 min·Nm). That ratio used to be stored as `OSF_risk` and fed to the model; it is **excluded** because it copies the label generator.
 
 ### Physics-Based Feature Explanations
 
@@ -302,14 +317,11 @@ The power feature (`Power = Torque × Rotational_speed × 2π/60`) derives from 
 **Tool Wear × Torque (Material Fatigue Physics):**
 The `Tool_wear_Torque` metric combines cumulative damage (tool wear) with applied stress (torque), following the principles of fatigue failure and cumulative damage theory (Miner's rule). As tools wear, their material properties degrade, reducing the maximum stress they can withstand. The product `Tool_wear × Torque` represents accumulated stress cycles, where each operating minute at a given torque level contributes to material fatigue. When this accumulated stress exceeds the material's endurance limit (thresholds: L=11,000, M=12,000, H=13,000 min·Nm), the material undergoes Overstrain Failure (OSF) due to progressive microcrack propagation and eventual fracture.
 
-**OSF Risk Score (Normalized Stress Analysis):**
-The OSF risk score normalizes the accumulated stress relative to the material's failure threshold, following the stress-life (S-N) curve relationship. Values < 1.0 indicate operation within the safe fatigue limit, while values > 1.0 indicate operation beyond the material's endurance limit, where failure becomes probable. This follows the relationship: `σ_applied / σ_endurance = risk_factor`, where exceeding unity indicates imminent failure.
+**OSF Risk Score (normalized stress analysis — not used as a feature):**
+The synthetic dataset applies `σ_applied / σ_endurance` thresholds to label OSF. We keep `Tool_wear_Torque` as a sensor-derived input and **do not** pass the threshold ratio into the model.
 
 ### Performance Metrics
-- **Accuracy**: ~99.10% (test set)
-- **Precision**: ~85-90%
-- **Recall**: ~85-90%
-- **F1 Score**: ~85-90%
+Metrics are computed on the **held-out test set** after a grouped UDI split. They are written to `artifacts/model_metrics.json` (and into the evidence pack when that file exists). Do not cite a fixed accuracy here — the old ~99.10% figure mixed leakage (`OSF_risk`), full-data preprocessing, and train+test fairness.
 
 ## 📄 Compliance Reporting
 
@@ -436,28 +448,36 @@ The reports are designed to meet:
 - **`rf_model_backup_*.pkl`**: Timestamped backups of previous models
 
 ### Metrics & Reports
-- **`model_metrics.json`**: Model performance metrics
+- **`model_metrics.json`**: Model performance metrics (test set)
   ```json
   {
-    "accuracy": 0.9910,
+    "accuracy": 0.0,
     "train_size": 8000,
     "test_size": 2000,
-    "feature_importance": {...}
+    "evaluation_set": "test_only",
+    "split_protocol": {
+      "method": "GroupShuffleSplit",
+      "group_column": "UDI",
+      "preprocessors_fit": "train_only"
+    },
+    "feature_importance": {}
   }
   ```
+  `accuracy` is whatever the current run reports — copy it from the file; do not paste a historical ~99% value.
 
 - **`fairness_report.json`**: Fairness analysis by machine type
   ```json
   {
     "bias_detected": false,
-    "overall_accuracy": 0.9910,
+    "overall_accuracy": null,
     "by_type": {
-      "L": {...},
-      "M": {...},
-      "H": {...}
+      "L": {},
+      "M": {},
+      "H": {}
     }
   }
   ```
+  Fairness `overall_*` metrics are computed on the **test split only**.
 
 - **`drift_report.csv`**: Drift detection results per feature
 - **`lime_meta.json`**: LIME explanations for sample predictions
@@ -522,9 +542,19 @@ Graphviz visualizations help explain model decisions by showing the exact featur
 
 ### Running Tests
 
-**Run all tests:**
+**Run all tests (same command CI uses):**
 ```bash
-pytest tests/
+python -m pytest tests/ -q --tb=short
+```
+
+**Run leakage guards only:**
+```bash
+python -m pytest tests/test_no_leakage.py -v
+```
+
+**Run evidence-pack test:**
+```bash
+python -m pytest tests/test_export_evidence_pack.py -v
 ```
 
 **Run specific test file:**
@@ -538,6 +568,8 @@ pytest tests/test_compliance_report.py
 pytest tests/ --cov=ml_pipeline --cov=make_compliance_report --cov-report=html
 ```
 
+GitHub Actions runs the same pytest suite on **Python 3.11 and 3.12** for every push and pull request to `main`. After tests pass, the `evidence-pack` job writes `artifacts/evidence-pack.json` + `evidence-pack.sha256` and uploads them as a workflow artifact (Actions → run → Artifacts). No API keys or `.env` secrets are required in CI.
+
 ### Test Structure
 
 Tests are organized by module:
@@ -546,12 +578,13 @@ Tests are organized by module:
   - Model training
   - Explainability generation
   - Drift detection
-  - Fairness analysis
-
+  - Fairness analysis (test set)
+- **`test_no_leakage.py`**: Fails if leakage returns
+  - Forbidden columns (UDI, Product ID, TWF/HDF/PWF/OSF/RNF, OSF_risk) stay out of X
+  - Grouped split: no UDI in both train and test
+  - Scaler / imputer / encoder means and classes come from train only
+- **`test_export_evidence_pack.py`**: Pack writes JSON + sha256 and the digest matches the file bytes
 - **`test_compliance_report.py`**: Tests for report generation
-  - JSON/CSV loading
-  - PDF generation
-  - Report content validation
 
 ### Writing New Tests
 
@@ -561,11 +594,45 @@ import pytest
 from ml_pipeline import load_and_preprocess_data
 
 def test_load_data():
-    X, y, df, feature_cols, le = load_and_preprocess_data()
+    X, y, df, feature_cols, groups = load_and_preprocess_data()
     assert not X.empty
     assert len(y) > 0
-    assert len(feature_cols) == 10
+    assert len(feature_cols) == 9
+    assert "OSF_risk" not in feature_cols
 ```
+
+## Evidence pack
+
+Local export (no network, no LLM):
+
+```bash
+python scripts/export_evidence_pack.py --out-dir artifacts
+```
+
+This writes:
+- `artifacts/evidence-pack.json` — canonical JSON (sorted keys) with model card, split protocol, leakage controls, git SHA, UTC timestamp, and `model_metrics.json` when present
+- `artifacts/evidence-pack.sha256` — `<digest>  evidence-pack.json` for `sha256sum -c`
+
+Verify locally (Git Bash / Linux / macOS / CI):
+
+```bash
+cd artifacts && sha256sum -c evidence-pack.sha256
+```
+
+On Windows PowerShell you can still generate the pack; integrity is checked in GitHub Actions with `sha256sum -c`. Optional flags: `--git-sha`, `--generated-at` (ISO-8601 UTC) for a fixed timestamp.
+
+## No-leakage protocol
+
+| Control | What we do |
+| -------- | ----------- |
+| Grouped split | `GroupShuffleSplit` by machine `UDI` so the same unit is never in train and test |
+| Train-only fit | `LabelEncoder`, median `SimpleImputer`, and `StandardScaler` are fit on **train** and applied to test |
+| No future / label features | Failure-mode flags `TWF/HDF/PWF/OSF/RNF` are outcomes, not inputs |
+| No identity features | `UDI` and `Product ID` are excluded |
+| No OSF_risk | That column copied the synthetic OSF labeling thresholds (11000/12000/13000) |
+| Test-only evaluation | Accuracy and fairness reports use the held-out test frame only |
+
+`tests/test_no_leakage.py` is the regression net: if those controls are reverted, CI should fail.
 
 ## 📋 Requirements
 
@@ -583,7 +650,7 @@ See `requirements.txt` for complete list:
 - `pytest>=7.0.0` - Testing framework (optional, for tests)
 
 ### System Requirements
-- **Python**: 3.8 or higher
+- **Python**: 3.11 or higher (GitHub Actions: 3.11 and 3.12)
 - **RAM**: 4GB minimum (8GB recommended)
 - **Disk Space**: 500MB for dataset and artifacts
 - **OS**: Windows, Linux, or macOS
@@ -641,16 +708,16 @@ If training fails:
 
 ## 🤝 Contributing
 
-Contributions are welcome! Please follow these guidelines:
+See [CONTRIBUTING.md](CONTRIBUTING.md). Short version:
 
 1. **Fork the repository**
 2. **Create a feature branch**: `git checkout -b feature/amazing-feature`
 3. **Make your changes**
-4. **Add tests** for new functionality
+4. **Add tests** for new functionality (`tests/test_no_leakage.py` if you touch the split or features)
 5. **Update documentation** as needed
-6. **Commit changes**: `git commit -m 'Add amazing feature'`
+6. **Commit changes** with a message that explains *why*
 7. **Push to branch**: `git push origin feature/amazing-feature`
-8. **Open a Pull Request**
+8. **Open a Pull Request** — CI must pass (pytest 3.11/3.12 + evidence pack)
 
 ### Code Style
 - Follow PEP 8 Python style guide
@@ -671,45 +738,44 @@ This project includes comprehensive documentation for Responsible AI practices i
 
 1. **README.md** (This file)
    - Complete project overview and usage guide
-   - Installation and setup instructions
+   - Installation, tests, evidence pack, and no-leakage protocol
    - Model architecture and feature engineering details
-   - Testing and troubleshooting guides
 
-2. **COMPLIANCE_REPORTING.md**
+2. **CONTRIBUTING.md** — PR workflow, leakage rules, CI
+
+3. **SECURITY.md** — secrets policy and ML leakage as an integrity issue
+
+4. **COMPLIANCE_REPORTING.md**
    - Detailed guide to compliance reporting system
-   - Report structure and sections explained
+   - Evidence pack export
    - Compliance standards (EU AI Act, GDPR, ISO/IEC 23053)
-   - Customization and troubleshooting
 
-3. **DASHBOARD_GUIDE.md**
-   - Monitoring dashboard usage guide
-   - Feature descriptions and usage tips
-   - Customization instructions
-   - Troubleshooting guide
+5. **DASHBOARD_GUIDE.md** / **QUICK_START_DASHBOARD.md** / **DASHBOARD_TROUBLESHOOTING.md**
+   - Monitoring dashboard usage and local Streamlit ports
 
-4. **Responsible AI for Predictive Maintenance PDF**
+6. **Responsible AI for Predictive Maintenance PDF**
    - Comprehensive guide on Responsible AI principles
-   - Best practices for predictive maintenance systems
-   - Compliance frameworks and regulatory requirements
-   - Implementation guidelines
-   
    **Location**: `Responsible AI for Predictive Maintenance_ A Compl... .pdf`
 
-5. **Generated Compliance Reports**
+7. **Generated Compliance Reports**
    - `compliance_report.pdf` - Automated Responsible AI compliance report
    - Generated after running the ML pipeline
-   - Includes model performance, fairness analysis, drift detection, and explainability
 
 ### Documentation Structure
 
 ```
-predictive-manteiance/
+Predictive-Responsible-Maintenance/
 ├── README.md                              # Main project documentation
+├── CONTRIBUTING.md                        # How to contribute
+├── SECURITY.md                            # Secrets and leakage integrity
 ├── COMPLIANCE_REPORTING.md                # Compliance reporting guide
 ├── DASHBOARD_GUIDE.md                     # Monitoring dashboard guide
-├── Responsible AI for Predictive Maintenance_ A Compl... .pdf  # Responsible AI guide
-├── compliance_report.pdf                  # Generated compliance report
-└── Predictive_Maintenance_System_Guide.docx  # System guide (Word format)
+├── QUICK_START_DASHBOARD.md
+├── .env.example                           # No secrets required
+├── .github/workflows/ci.yml               # pytest + evidence pack
+├── scripts/export_evidence_pack.py
+├── Responsible AI for Predictive Maintenance_ A Compl... .pdf
+└── Predictive_Maintenance_System_Guide.docx
 ```
 
 ### Quick Links
@@ -717,7 +783,8 @@ predictive-manteiance/
 - **Getting Started**: See [Installation](#-installation) and [Quick Start](#-quick-start)
 - **Compliance**: See [Compliance Reporting](#-compliance-reporting) section
 - **Monitoring**: See [Monitoring Dashboard](#monitoring-dashboard) section
-- **Testing**: See [Testing](#-testing) section
+- **Testing**: See [Testing](#-testing), [Evidence pack](#evidence-pack), [No-leakage protocol](#no-leakage-protocol)
+- **Security**: See [SECURITY.md](SECURITY.md)
 
 ## 📝 License
 
@@ -739,4 +806,4 @@ For questions, issues, or contributions:
 
 **Built with ❤️ for Responsible AI**
 
-*Last updated: 2024*
+*Last updated: 2026*

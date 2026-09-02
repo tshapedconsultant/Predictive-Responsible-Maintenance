@@ -46,3 +46,13 @@ python -m streamlit run dashboard.py --server.port 8504
 Once started, open your browser to:
 - http://localhost:8502 (or whatever port you used)
 
+### Tests and CI
+The dashboard is local Streamlit. Automated checks run on GitHub Actions (`pytest` on Python 3.11/3.12 plus an evidence-pack artifact). From the repo root:
+
+```bash
+python -m pytest tests/ -q --tb=short
+python scripts/export_evidence_pack.py --out-dir artifacts
+```
+
+See the README sections **Testing**, **Evidence pack**, and **No-leakage protocol**.
+

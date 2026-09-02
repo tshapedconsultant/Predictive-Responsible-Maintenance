@@ -19,7 +19,7 @@ pip install -r requirements.txt
 
 ### 2. Generate Artifacts (if not already done)
 
-The dashboard reads from the `artifacts/` directory. Ensure you've run the ML pipeline first:
+The dashboard reads from the `artifacts/` directory. Fairness figures there are **test-set only** (grouped UDI split). Ensure you've run the ML pipeline first:
 
 ```bash
 python run_pipeline.py
@@ -73,7 +73,7 @@ The dashboard will open automatically in your browser at `http://localhost:8501`
 - **Fairness Status**: Bias detection status
 
 ### 6. Model Metadata
-- **Training Information**: Train/test sizes, dataset size, accuracy
+- **Training Information**: Train/test sizes, dataset size, test accuracy (see `model_metrics.json`; do not reuse historical ~99% figures)
 - **Fairness Metrics**: Bias status, demographic parity, timestamp
 
 ## Dashboard Sections

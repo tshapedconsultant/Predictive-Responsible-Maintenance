@@ -20,7 +20,7 @@ If the batch file doesn't work:
 1. **Open PowerShell or Command Prompt**
 2. **Navigate to the project folder:**
    ```powershell
-   cd "C:\Users\andres\Desktop\predictive manteiance"
+   cd Predictive-Responsible-Maintenance
    ```
 
 3. **Run the dashboard:**
