@@ -264,6 +264,9 @@ Modify `make_compliance_report.py` to:
 - **Trees**: 100 estimators
 - **Max Depth**: 10 (prevents overfitting)
 - **Class Weight**: Balanced (handles class imbalance)
+
+**Acto 2.** Balanced weights improve classification recall when failures are rare. They also break probability calibration: the model then reports a failure probability far above the rate at which machines actually fail. That check is the interactive logistic-regression app in the Stanford Probability for AI showcase: [When can a failure probability stop the line?](https://pai.stanford.edu/showcase)
+
 - **Random State**: 42 (reproducibility)
 
 ### Features (9 total)
@@ -822,7 +825,7 @@ Copyright © 2024 **Andrés Lage** ([tshapedconsultant](https://github.com/tshap
 
 For questions, issues, or contributions:
 - **GitHub Issues**: Open an issue on the repository
-- **Email**: tshapedconsultant@gmail.com
+- **Email**: andreslage@tshapedconsultant.com
 
 ---
 

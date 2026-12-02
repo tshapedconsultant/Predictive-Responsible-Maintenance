@@ -22,4 +22,4 @@ Regression net: `tests/test_no_leakage.py`.
 
 ## Reporting
 
-Email **tshapedconsultant@gmail.com** or open a private GitHub security advisory on [tshapedconsultant/Predictive-Responsible-Maintenance](https://github.com/tshapedconsultant/Predictive-Responsible-Maintenance).
+Email **andreslage@tshapedconsultant.com** or open a private GitHub security advisory on [tshapedconsultant/Predictive-Responsible-Maintenance](https://github.com/tshapedconsultant/Predictive-Responsible-Maintenance).
