@@ -11,7 +11,7 @@ GitHub: [tshapedconsultant/Predictive-Responsible-Maintenance](https://github.co
 ## 📋 Table of Contents
 
 - [Overview](#overview)
-- [Test metrics without running code](docs/TEST_METRICS.md)
+- [Test metrics without running code](docs/TEST_METRICS.md#what-to-read-first)
 - [Features](#features)
 - [Installation](#installation)
 - [Quick Start](#quick-start)
@@ -209,7 +209,10 @@ Predictive-Responsible-Maintenance/
 │   ├── test_export_evidence_pack.py
 │   └── test_compliance_report.py
 │
-└── docs/TEST_METRICS.md        # Test metrics readable without running code
+└── docs/
+    ├── TEST_METRICS.md         # Test metrics readable without running code
+    ├── Predictive_Maintenance_System_Guide.docx
+    └── Responsible AI for Predictive Maintenance_ A Compl... .pdf
 ```
 
 ## 📖 Usage
@@ -804,7 +807,10 @@ Predictive-Responsible-Maintenance/
 ├── scripts/export_evidence_pack.py
 ├── scripts/start_dashboard.bat
 ├── scripts/run_dashboard.bat
-└── docs/TEST_METRICS.md
+└── docs/
+    ├── TEST_METRICS.md
+    ├── Predictive_Maintenance_System_Guide.docx
+    └── Responsible AI for Predictive Maintenance_ A Compl... .pdf
 ```
 
 ### Quick Links
