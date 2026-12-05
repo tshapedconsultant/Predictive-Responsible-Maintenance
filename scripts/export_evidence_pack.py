@@ -35,7 +35,7 @@ from ml_pipeline import (  # noqa: E402
     SPLIT_TEST_SIZE,
 )
 
-PACK_VERSION = "1.1"
+PACK_VERSION = "1.2"
 PACK_FILENAME = "evidence-pack.json"
 SIDECAR_FILENAME = "evidence-pack.sha256"
 
@@ -81,6 +81,17 @@ def build_pack(
         "pack_version": PACK_VERSION,
         "git_sha": git_sha,
         "generated_at": generated_at,
+        "run_scope": {
+            "trains_model": False,
+            "ci_runs_full_pipeline": False,
+            "model_metrics_embedded": bool(metrics),
+            "note": (
+                "The pack certifies repository controls, the split protocol, and the git SHA. "
+                "Export does not train the model. Test scores are embedded only when "
+                "model_metrics.json is already on the machine. artifacts/ is gitignored, "
+                "so a GitHub Actions pack usually embeds no test scores."
+            ),
+        },
         "model_card": {
             "name": "Predictive Responsible Maintenance",
             "task": "binary classification — machine failure",

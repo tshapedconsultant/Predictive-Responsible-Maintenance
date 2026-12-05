@@ -1,0 +1,182 @@
+{
+  "experiment": "random_forest_repository_split",
+  "not_the_logistic_study": true,
+  "split": {
+    "method": "GroupShuffleSplit",
+    "group_column": "UDI",
+    "test_size": 0.2,
+    "random_state": 42,
+    "preprocessors_fit": "train_only"
+  },
+  "forest": {
+    "n_estimators": 100,
+    "max_depth": 10,
+    "random_state": 42
+  },
+  "train_rows": 8000,
+  "test_rows": 2000,
+  "test_failures": 61,
+  "balanced": {
+    "name": "balanced",
+    "brier": 0.015265825625715823,
+    "natural_log_loss": 0.058808873427388914,
+    "calibration_intercept": -1.3800166761642367,
+    "calibration_slope": 1.5033803868587574,
+    "mean_predicted": 0.060272148528428104,
+    "failure_fraction": 0.0305,
+    "reliability": [
+      {
+        "bin": "0.0 to 0.1",
+        "n": 1763,
+        "failures": 2,
+        "mean_predicted": 0.010624117634387923,
+        "failure_fraction": 0.0011344299489506524
+      },
+      {
+        "bin": "0.1 to 0.2",
+        "n": 67,
+        "failures": 3,
+        "mean_predicted": 0.1427327440907561,
+        "failure_fraction": 0.04477611940298507
+      },
+      {
+        "bin": "0.2 to 0.3",
+        "n": 34,
+        "failures": 1,
+        "mean_predicted": 0.24137821903883308,
+        "failure_fraction": 0.029411764705882353
+      },
+      {
+        "bin": "0.3 to 0.4",
+        "n": 29,
+        "failures": 1,
+        "mean_predicted": 0.34520287284795254,
+        "failure_fraction": 0.034482758620689655
+      },
+      {
+        "bin": "0.4 to 0.5",
+        "n": 27,
+        "failures": 2,
+        "mean_predicted": 0.4457831344666012,
+        "failure_fraction": 0.07407407407407407
+      },
+      {
+        "bin": "0.5 to 0.6",
+        "n": 19,
+        "failures": 3,
+        "mean_predicted": 0.5473518995466197,
+        "failure_fraction": 0.15789473684210525
+      },
+      {
+        "bin": "0.6 to 0.7",
+        "n": 13,
+        "failures": 6,
+        "mean_predicted": 0.6635027148359908,
+        "failure_fraction": 0.46153846153846156
+      },
+      {
+        "bin": "0.7 to 0.8",
+        "n": 9,
+        "failures": 5,
+        "mean_predicted": 0.7480030668666635,
+        "failure_fraction": 0.5555555555555556
+      },
+      {
+        "bin": "0.8 to 0.9",
+        "n": 11,
+        "failures": 10,
+        "mean_predicted": 0.8540535905485606,
+        "failure_fraction": 0.9090909090909091
+      },
+      {
+        "bin": "0.9 to 1.0",
+        "n": 28,
+        "failures": 28,
+        "mean_predicted": 0.9587556407411663,
+        "failure_fraction": 1.0
+      }
+    ]
+  },
+  "unweighted": {
+    "name": "unweighted",
+    "brier": 0.007427919725547369,
+    "natural_log_loss": 0.03405144660087366,
+    "calibration_intercept": 0.12398301056564147,
+    "calibration_slope": 1.13339320340454,
+    "mean_predicted": 0.031433652660848896,
+    "failure_fraction": 0.0305,
+    "reliability": [
+      {
+        "bin": "0.0 to 0.1",
+        "n": 1920,
+        "failures": 10,
+        "mean_predicted": 0.0058893496384993796,
+        "failure_fraction": 0.005208333333333333
+      },
+      {
+        "bin": "0.1 to 0.2",
+        "n": 16,
+        "failures": 1,
+        "mean_predicted": 0.14143384643078205,
+        "failure_fraction": 0.0625
+      },
+      {
+        "bin": "0.2 to 0.3",
+        "n": 4,
+        "failures": 0,
+        "mean_predicted": 0.2383740740472351,
+        "failure_fraction": 0.0
+      },
+      {
+        "bin": "0.3 to 0.4",
+        "n": 3,
+        "failures": 0,
+        "mean_predicted": 0.3443982853148142,
+        "failure_fraction": 0.0
+      },
+      {
+        "bin": "0.4 to 0.5",
+        "n": 4,
+        "failures": 0,
+        "mean_predicted": 0.4521677446193782,
+        "failure_fraction": 0.0
+      },
+      {
+        "bin": "0.5 to 0.6",
+        "n": 3,
+        "failures": 2,
+        "mean_predicted": 0.5451748969058691,
+        "failure_fraction": 0.6666666666666666
+      },
+      {
+        "bin": "0.6 to 0.7",
+        "n": 4,
+        "failures": 2,
+        "mean_predicted": 0.658272183926151,
+        "failure_fraction": 0.5
+      },
+      {
+        "bin": "0.7 to 0.8",
+        "n": 6,
+        "failures": 6,
+        "mean_predicted": 0.7472364347367529,
+        "failure_fraction": 1.0
+      },
+      {
+        "bin": "0.8 to 0.9",
+        "n": 15,
+        "failures": 15,
+        "mean_predicted": 0.857602260107532,
+        "failure_fraction": 1.0
+      },
+      {
+        "bin": "0.9 to 1.0",
+        "n": 25,
+        "failures": 25,
+        "mean_predicted": 0.9554153762327943,
+        "failure_fraction": 1.0
+      }
+    ]
+  },
+  "score_note": "natural_log_loss is in nats. It is not the log10 likelihood of the logistic study."
+}

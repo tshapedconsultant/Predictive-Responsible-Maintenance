@@ -4,6 +4,10 @@
 #   test          — pytest on Python 3.11 and 3.12 (includes leakage + evidence-pack tests)
 #   evidence-pack — write evidence-pack.json + SHA-256 sidecar and upload as an artifact
 #
+# This workflow does not train the Random Forest. The evidence pack records
+# repository controls, the split protocol, and the git SHA. It embeds
+# model_metrics.json only when that file is already on the runner.
+# artifacts/ is gitignored, so a GitHub Actions pack usually contains no test scores.
 # No secrets are required. Do not add API keys to this workflow.
 name: CI
 

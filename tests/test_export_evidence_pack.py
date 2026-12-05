@@ -25,7 +25,10 @@ def test_export_evidence_pack_writes_json_and_sha256(tmp_path):
         generated_at="2026-09-02T00:00:00Z",
     )
     payload = json.loads(pack_path.read_text(encoding="utf-8"))
-    assert payload["pack_version"] == "1.1"
+    assert payload["pack_version"] == "1.2"
+    assert payload["run_scope"]["trains_model"] is False
+    assert payload["run_scope"]["ci_runs_full_pipeline"] is False
+    assert isinstance(payload["run_scope"]["model_metrics_embedded"], bool)
     assert payload["git_sha"] == "test-sha"
     assert payload["generated_at"] == "2026-09-02T00:00:00Z"
     assert payload["split_protocol"]["method"] == "GroupShuffleSplit"

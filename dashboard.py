@@ -253,7 +253,12 @@ def main():
     # ========================================================================
     # SECTION 3: FAIRNESS ANALYSIS
     # ========================================================================
-    st.header("⚖️ Fairness Analysis by Machine Type")
+    st.header("Performance by product type")
+    st.caption(
+        "L, M, and H are product subgroups, not demographic groups. "
+        "A gap across types is a difference in predictive performance, not a demographic-parity finding. "
+        "Type M in the stored snapshot has only eight test failures, so its missed-failure rate is uncertain."
+    )
     
     if fairness_data and 'by_type' in fairness_data:
         # Bias status
@@ -268,7 +273,7 @@ def main():
         
         with col2:
             demographic_parity = fairness_data.get('demographic_parity', 0)
-            st.metric("Demographic Parity", f"{demographic_parity:.4f}")
+            st.metric("Gap in predicted-failure rate across types", f"{demographic_parity:.4f}")
         
         # Performance by type
         st.subheader("Performance Metrics by Machine Type")
