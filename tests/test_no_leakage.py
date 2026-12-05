@@ -152,8 +152,8 @@ class TestTrainOnlyFit:
         X_test["Type"] = "H"  # unseen in train; must not expand encoder.classes_
         _, prep = fit_train_preprocessors(X_train)
         assert list(prep["encoder"].classes_) == ["L"]
-        transformed_test = transform_with_preprocessors(X_test, prep)
-        assert set(transformed_test["Type_encoded"].unique()) <= {0}
+        with pytest.raises(ValueError):
+            transform_with_preprocessors(X_test, prep)
 
     def test_imputer_statistics_from_train(self):
         X_train = self._typed_frame(15, torque=50.0)

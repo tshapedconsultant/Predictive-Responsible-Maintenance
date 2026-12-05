@@ -243,13 +243,14 @@ def fit_train_preprocessors(X_train):
 
 
 def transform_with_preprocessors(X, preprocessor):
-    """Apply train-fitted encoder / imputer / scaler. Never refit."""
+    """Apply train-fitted encoder / imputer / scaler. Never refit.
+
+    An unseen Type raises ValueError. It is not replaced by the first
+    class the encoder saw in training.
+    """
     X = X.copy()
     encoder = preprocessor["encoder"]
-    known = set(encoder.classes_)
-    fallback = encoder.classes_[0]
     type_str = X["Type"].astype(str)
-    type_str = type_str.where(type_str.isin(known), fallback)
     X["Type_encoded"] = encoder.transform(type_str)
     X = X.drop(columns=["Type"])
     continuous = preprocessor["continuous_features"]

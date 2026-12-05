@@ -383,6 +383,10 @@ def test_report_states_holm_and_does_not_revive_old_claims(tmp_path, monkeypatch
 
     artifacts = tmp_path / "artifacts"
     artifacts.mkdir()
+    (artifacts / "model_metrics.json").write_text(
+        '{"accuracy": 0.98, "train_size": 8000, "test_size": 2000}',
+        encoding="utf-8",
+    )
     pd.DataFrame({
         "feature": ["power", "torque"],
         "drift_detected": [True, False],
@@ -407,6 +411,7 @@ def test_report_states_holm_and_does_not_revive_old_claims(tmp_path, monkeypatch
     assert "does not show that no intervention happened" in text
     for retired in (
         "balanced dataset used",
+        "balanced, low-noise synthetic dataset",
         "Human-in-the-loop and audit logging implemented",
         "Continuous drift detection",
         "no human interventions have occurred",
@@ -486,6 +491,19 @@ def test_report_pdf_file_opens_and_contains_the_sections(tmp_path, monkeypatch):
     assert "Compliance Notes" in readable
     assert "does not show that no intervention happened" in readable
     assert "p_value_holm" in readable
+
+
+def test_undefined_fnr_ratio_is_not_formatted_as_a_float():
+    from dashboard import fnr_ratio_message, subgroup_alert_label
+
+    text = fnr_ratio_message({"fnr_ratio": None, "warning": "gap"})
+    assert "undefined" in text
+    assert "zero missed failures" in text
+    assert fnr_ratio_message({"fnr_ratio": 2.5, "warning": "gap"}) == "FNR Ratio: 2.50x - gap"
+    assert subgroup_alert_label({"bias_detected": True}) == "Legacy subgroup flag"
+    assert subgroup_alert_label({"subgroup_performance_alert": True}) == (
+        "Heuristic subgroup performance alert"
+    )
 
 
 def test_chart_uses_holm_and_the_table_keeps_both_p_values():

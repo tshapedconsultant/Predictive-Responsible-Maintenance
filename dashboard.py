@@ -102,6 +102,41 @@ def read_csv(path: Path):
     return load_csv(str(path), file_mtime(path))
 
 
+def fnr_ratio_message(fnr_info: dict) -> str:
+    """Text for the missed-failure ratio. None is not a number."""
+    ratio = fnr_info.get("fnr_ratio") if fnr_info else None
+    warning = (fnr_info or {}).get("warning", "")
+    if ratio is None:
+        text = (
+            "FNR Ratio: undefined — "
+            "at least one product type has zero missed failures."
+        )
+    else:
+        text = f"FNR Ratio: {ratio:.2f}x"
+    if warning and ratio is not None:
+        return f"{text} - {warning}"
+    return text
+
+
+def subgroup_alert_label(fairness_data: dict) -> str:
+    """Name the flag by the field that produced it.
+
+    subgroup_performance_alert is the current heuristic.
+    bias_detected is an older file and is not the same rule.
+    """
+    if not fairness_data:
+        return "Product-type report unavailable"
+    if "subgroup_performance_alert" in fairness_data:
+        if fairness_data["subgroup_performance_alert"]:
+            return "Heuristic subgroup performance alert"
+        return "No heuristic alert"
+    if fairness_data.get("bias_detected"):
+        return "Legacy subgroup flag"
+    if "bias_detected" in fairness_data:
+        return "No legacy subgroup flag"
+    return "No heuristic alert"
+
+
 def drift_chart_columns(frame: pd.DataFrame) -> tuple[str, list[str]]:
     """Bar height uses the Holm p-value. The table keeps the raw value beside it."""
     y_col = "p_value_holm" if "p_value_holm" in frame.columns else "p_value"
@@ -183,11 +218,7 @@ def render_reports():
     drift_df = read_csv(ARTIFACTS / "drift_report.csv")
     lime_meta = read_json(ARTIFACTS / "lime_meta.json")
     shap_meta = read_json(ARTIFACTS / "shap_meta.json")
-    subgroup_alert = False
-    if fairness_data:
-        subgroup_alert = fairness_data.get(
-            "subgroup_performance_alert", fairness_data.get("bias_detected", False)
-        )
+    subgroup_label = subgroup_alert_label(fairness_data)
     
     # Check if data is available
     if not model_metrics and not fairness_data:
@@ -338,21 +369,26 @@ def render_reports():
     )
     
     if fairness_data and 'by_type' in fairness_data:
-        subgroup_alert = fairness_data.get(
-            "subgroup_performance_alert", fairness_data.get("bias_detected", False)
-        )
         col1, col2 = st.columns(2)
 
         with col1:
-            if subgroup_alert:
-                st.error("Heuristic subgroup performance alert")
+            if subgroup_label == "Heuristic subgroup performance alert":
+                st.error(subgroup_label)
+            elif subgroup_label == "Legacy subgroup flag":
+                st.warning(subgroup_label)
             else:
-                st.success("No heuristic alert")
-            st.caption(
-                "The alert uses fixed thresholds. It is not a bias test. "
-                "|FPR − FNR| compares two different rates. "
-                "A missed-failure rate above 8% is a performance alert."
-            )
+                st.success(subgroup_label)
+            if subgroup_label.startswith("Legacy") or subgroup_label.startswith("No legacy"):
+                st.caption(
+                    "This file uses the old bias_detected field. "
+                    "That flag is not the current heuristic."
+                )
+            else:
+                st.caption(
+                    "The alert uses fixed thresholds. It is not a bias test. "
+                    "|FPR − FNR| compares two different rates. "
+                    "A missed-failure rate above 8% is a performance alert."
+                )
 
         with col2:
             rate_gap = fairness_data.get(
@@ -431,7 +467,7 @@ def render_reports():
                 with col3:
                     st.metric("FNR Difference", f"{fnr_info.get('fnr_difference', 0):.2%}")
                 
-                st.warning(f"FNR Ratio: {fnr_info.get('fnr_ratio', 1):.2f}x - {fnr_info.get('warning', '')}")
+                st.warning(fnr_ratio_message(fnr_info))
     else:
         st.info("ℹ️ Fairness analysis data not available.")
     
@@ -556,10 +592,12 @@ def render_reports():
     fairness_available = bool(fairness_data)
     with col4:
         if fairness_available:
-            if not subgroup_alert:
-                st.success("No heuristic alert")
+            if subgroup_label == "Heuristic subgroup performance alert":
+                st.error(subgroup_label)
+            elif subgroup_label == "Legacy subgroup flag":
+                st.warning(subgroup_label)
             else:
-                st.error("Heuristic subgroup alert")
+                st.success(subgroup_label)
         else:
             st.info("Product-type report unavailable")
     
@@ -585,9 +623,7 @@ def render_reports():
             st.subheader("Fairness Metrics")
             if fairness_data:
                 st.json({
-                    "Subgroup performance alert": fairness_data.get(
-                        "subgroup_performance_alert", fairness_data.get("bias_detected", False)
-                    ),
+                    "Subgroup flag": subgroup_alert_label(fairness_data),
                     "Metrics Scope": fairness_data.get('metrics_scope', 'test_only'),
                     "Overall Accuracy": f"{fairness_data.get('overall_accuracy', 0):.4f}",
                     "Cross-product-type predicted-positive-rate gap": (

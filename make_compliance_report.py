@@ -364,7 +364,7 @@ def main():
         <b>Test Set Accuracy:</b> {model_metrics.get('accuracy', 0):.2%}<br/>
         <b>Training Samples:</b> {model_metrics.get('train_size', 'N/A')}<br/>
         <b>Test Samples:</b> {model_metrics.get('test_size', 'N/A')}<br/>
-        <b>Dataset Note:</b> AI4I 2020 is a balanced, low-noise synthetic dataset designed for academic benchmarking; still report the leakage-safe test-set figure, not a historical ~99% leakage artifact.<br/>
+        <b>Dataset Note:</b> AI4I 2020 is a low-noise synthetic dataset with an imbalanced failure target, designed for academic benchmarking. The stored test split has 61 failures in 2,000 runs (3.05 percent). Report that leakage-safe figure, not a historical ~99% leakage artifact.<br/>
         <b>Note:</b> Overall accuracy in Section 4 (Cross-Type Performance Equity) is calculated on the same held-out test split (`metrics_scope=test_only`).<br/>
         """, styles["BodyText"]))
         
