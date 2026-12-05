@@ -131,10 +131,10 @@ Do not copy historical ~99.10% values; those mixed `OSF_risk` leakage, full-data
 **Purpose**: Demonstrate Responsible AI governance across MLOps lifecycle
 
 **Contents**:
-- Pre-development: Requirements and dataset balance
-- Development: Model interpretability (LIME, SHAP)
-- Deployment: Human-in-the-loop and audit logging
-- Post-deployment: Drift monitoring and fairness tracking
+- Pre-development: Requirements are written down. The failure target is imbalanced, not a balanced dataset
+- Development: Random Forest. LIME and SHAP only if installed, and only for sample rows
+- Deployment: No human-approval gate and no audit log of real decisions
+- Post-deployment: A train-versus-holdout comparison, not longitudinal drift monitoring
 - Model architecture details
 - Feature engineering rationale
 - Failure mode statistics

@@ -102,6 +102,41 @@ def read_csv(path: Path):
     return load_csv(str(path), file_mtime(path))
 
 
+def drift_chart_columns(frame: pd.DataFrame) -> tuple[str, list[str]]:
+    """Bar height uses the Holm p-value. The table keeps the raw value beside it."""
+    y_col = "p_value_holm" if "p_value_holm" in frame.columns else "p_value"
+    preferred = [
+        "feature",
+        "drift_detected",
+        "p_value",
+        "p_value_holm",
+        "ks_statistic",
+        "train_mean",
+        "test_mean",
+    ]
+    return y_col, [name for name in preferred if name in frame.columns]
+
+
+def render_file_status():
+    """File checks and the clock. Inside the timed block so they refresh with the files."""
+    with st.sidebar:
+        st.markdown("---")
+        st.markdown("### 📁 Data Sources")
+        st.info("Loading data from `artifacts/` directory")
+        artifacts_status = {
+            "Model Metrics": (ARTIFACTS / "model_metrics.json").exists(),
+            "Fairness Report": (ARTIFACTS / "fairness_report.json").exists(),
+            "Drift Report": (ARTIFACTS / "drift_report.csv").exists(),
+            "LIME Metadata": (ARTIFACTS / "lime_meta.json").exists(),
+            "SHAP Metadata": (ARTIFACTS / "shap_meta.json").exists(),
+        }
+        for artifact, available in artifacts_status.items():
+            status = "✅" if available else "❌"
+            st.text(f"{status} {artifact}")
+        st.markdown("---")
+        st.markdown(f"**Last Updated:** {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}")
+
+
 def get_status_color(value, thresholds):
     """Get status color based on value and thresholds"""
     if value <= thresholds['good']:
@@ -133,26 +168,6 @@ def main():
             "A file that changes is read again on the next pass, because the cache key includes its modification time."
         )
 
-        st.markdown("---")
-        st.markdown("### 📁 Data Sources")
-        st.info("Loading data from `artifacts/` directory")
-        
-        # Check artifact availability
-        artifacts_status = {
-            "Model Metrics": (ARTIFACTS / "model_metrics.json").exists(),
-            "Fairness Report": (ARTIFACTS / "fairness_report.json").exists(),
-            "Drift Report": (ARTIFACTS / "drift_report.csv").exists(),
-            "LIME Metadata": (ARTIFACTS / "lime_meta.json").exists(),
-            "SHAP Metadata": (ARTIFACTS / "shap_meta.json").exists(),
-        }
-        
-        for artifact, available in artifacts_status.items():
-            status = "✅" if available else "❌"
-            st.text(f"{status} {artifact}")
-        
-        st.markdown("---")
-        st.markdown(f"**Last Updated:** {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}")
-
     if auto_refresh:
         render_reports_every_30s()
     else:
@@ -161,6 +176,7 @@ def main():
 
 def render_reports():
     """Draw the artifact tables. Called on a timer only when the box is checked."""
+    render_file_status()
     # Load data
     model_metrics = read_json(ARTIFACTS / "model_metrics.json")
     fairness_data = read_json(ARTIFACTS / "fairness_report.json")
@@ -255,31 +271,49 @@ def render_reports():
             status_class = get_status_color(drift_rate, {'good': 10, 'warning': 30})
             st.markdown(f"**Drift Rate:** <span class='{status_class}'>{drift_rate:.1f}%</span>", unsafe_allow_html=True)
         
-        # Drift visualization
-        if drift_count > 0:
-            st.subheader("Drift Detection by Feature")
-            
-            # Create bar chart
-            drift_plot_df = drift_df[['feature', 'drift_detected', 'p_value']].copy()
-            drift_plot_df['Status'] = drift_plot_df['drift_detected'].map({True: 'Drift Detected', False: 'No Drift'})
-            
+        y_col, table_cols = drift_chart_columns(drift_df)
+        if y_col in drift_df.columns:
+            st.subheader("Train versus holdout by feature")
+            if y_col == "p_value_holm":
+                st.caption(
+                    "Bar height is the Holm-adjusted p-value. "
+                    "The dashed line is 0.05, and that is the value that sets the flag. "
+                    "The table also shows the raw p-value."
+                )
+                y_label = "Holm-adjusted p-value"
+                title = "Train versus holdout (Holm-adjusted p-value)"
+            else:
+                st.caption(
+                    "This file has no p_value_holm column, so the bars are the raw p-value. "
+                    "Do not read the flag as a Holm decision."
+                )
+                y_label = "Raw p-value"
+                title = "Train versus holdout (raw p-value; Holm column missing)"
+            drift_plot_df = drift_df[["feature", "drift_detected", y_col]].copy()
+            drift_plot_df["Status"] = drift_plot_df["drift_detected"].map(
+                {True: "Flagged after Holm", False: "Not flagged"}
+            )
             fig = px.bar(
                 drift_plot_df,
-                x='feature',
-                y='p_value',
-                color='Status',
-                color_discrete_map={'Drift Detected': '#dc3545', 'No Drift': '#28a745'},
-                labels={'p_value': 'P-Value', 'feature': 'Feature'},
-                title="Drift Detection Results (Lower p-value = More Drift)")
-            fig.add_hline(y=0.05, line_dash="dash", line_color="orange", annotation_text="Significance Threshold (0.05)")
+                x="feature",
+                y=y_col,
+                color="Status",
+                color_discrete_map={"Flagged after Holm": "#dc3545", "Not flagged": "#28a745"},
+                labels={y_col: y_label, "feature": "Feature"},
+                title=title,
+            )
+            fig.add_hline(
+                y=0.05,
+                line_dash="dash",
+                line_color="orange",
+                annotation_text="Holm threshold (0.05)" if y_col == "p_value_holm" else "0.05 line (raw p-value)",
+            )
             fig.update_layout(height=400, xaxis_tickangle=-45)
             st.plotly_chart(fig, use_container_width=True)
-            
-            # Drift details table
-            with st.expander("📋 View Detailed Drift Report"):
-                st.dataframe(drift_df[['feature', 'drift_detected', 'p_value', 'train_mean', 'test_mean']], use_container_width=True)
-        else:
-            st.success("✅ No drift detected across all features!")
+            with st.expander("View the train-versus-holdout table"):
+                st.dataframe(drift_df[table_cols], use_container_width=True)
+        if drift_count == 0:
+            st.success("No feature is flagged after the Holm adjustment.")
     else:
         st.info("ℹ️ Drift detection data not available. Run the ML pipeline to generate drift reports.")
     

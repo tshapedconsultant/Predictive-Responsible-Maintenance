@@ -366,6 +366,71 @@ class TestDataValidation:
                             assert 'false_negative_rate' in type_metrics
 
 
+def _story_text(story) -> str:
+    parts = []
+    for item in story:
+        if hasattr(item, "getPlainText"):
+            parts.append(item.getPlainText())
+    return "\n".join(parts)
+
+
+def test_report_states_holm_and_does_not_revive_old_claims(tmp_path, monkeypatch):
+    """The generated story is what the PDF prints. These sentences are the regression."""
+    import make_compliance_report as compliance
+
+    artifacts = tmp_path / "artifacts"
+    artifacts.mkdir()
+    pd.DataFrame({
+        "feature": ["power", "torque"],
+        "drift_detected": [True, False],
+        "p_value": [0.01, 0.20],
+        "p_value_holm": [0.02, 0.40],
+    }).to_csv(artifacts / "drift_report.csv", index=False)
+    monkeypatch.setattr(compliance, "ARTIFACTS", artifacts)
+    monkeypatch.setattr(compliance, "LOG_PATH", tmp_path / "logs" / "alert_logs.csv")
+    monkeypatch.setattr(compliance, "REPORT_PATH", tmp_path / "compliance_report.pdf")
+    captured = {}
+
+    def keep_story(self, story):
+        captured["story"] = story
+
+    monkeypatch.setattr(compliance.SimpleDocTemplate, "build", keep_story)
+    compliance.main()
+    text = _story_text(captured["story"])
+
+    assert "A gate that blocks a critical prediction until a person approves it" in text
+    assert "p_value_holm is below 0.05" in text
+    assert "does not set the flag by itself" in text
+    assert "does not show that no intervention happened" in text
+    for retired in (
+        "balanced dataset used",
+        "Human-in-the-loop and audit logging implemented",
+        "Continuous drift detection",
+        "no human interventions have occurred",
+        "All model predictions include LIME",
+        "retained for 15 years",
+        "retrained quarterly",
+        "Demographic Parity",
+        "Data Drift Monitoring",
+    ):
+        assert retired not in text
+
+
+def test_chart_uses_holm_and_the_table_keeps_both_p_values():
+    from dashboard import drift_chart_columns
+
+    frame = pd.DataFrame({
+        "feature": ["power"],
+        "drift_detected": [True],
+        "p_value": [0.01],
+        "p_value_holm": [0.04],
+    })
+    y_col, table_cols = drift_chart_columns(frame)
+    assert y_col == "p_value_holm"
+    assert "p_value" in table_cols
+    assert "p_value_holm" in table_cols
+
+
 if __name__ == "__main__":
     pytest.main([__file__, "-v"])
 

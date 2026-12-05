@@ -26,6 +26,9 @@ def test_export_evidence_pack_writes_json_and_sha256(tmp_path):
     )
     payload = json.loads(pack_path.read_text(encoding="utf-8"))
     assert payload["pack_version"] == "1.2"
+    note = payload["run_scope"]["note"]
+    assert "records repository controls" in note
+    assert "certifies" not in note.lower()
     assert payload["run_scope"]["trains_model"] is False
     assert payload["run_scope"]["ci_runs_full_pipeline"] is False
     assert isinstance(payload["run_scope"]["model_metrics_embedded"], bool)

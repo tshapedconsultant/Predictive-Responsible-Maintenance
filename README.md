@@ -632,7 +632,7 @@ Local export (no network, no LLM):
 python scripts/export_evidence_pack.py --out-dir artifacts
 ```
 
-GitHub Actions runs the tests and then this export. It does not run `run_pipeline.py` or `ml_pipeline.py`. The pack certifies the repository controls, the split protocol, and the git SHA of that workflow run. It embeds `model_metrics.json` only when that file is already on the machine. `artifacts/` is gitignored, so the pack uploaded from Actions usually has no test scores. A local pack can embed scores from a training run you already finished. Those are different claims.
+GitHub Actions runs the tests and then this export. It does not run `run_pipeline.py` or `ml_pipeline.py`. The pack records the repository controls, the split protocol, and the git SHA of that workflow run. It does not certify that those controls are sufficient or that a system meets a regulation. It embeds `model_metrics.json` only when that file is already on the machine. `artifacts/` is gitignored, so the pack uploaded from Actions usually has no test scores. A local pack can embed scores from a training run you already finished. Those are different claims.
 
 This writes:
 - `artifacts/evidence-pack.json` — canonical JSON (sorted keys) with model card, split protocol, leakage controls, `ai_act_alignment` (Art. 10/13/15 mapping, alignment-only), git SHA, UTC timestamp, a `run_scope` block, and `model_metrics.json` when that file is present

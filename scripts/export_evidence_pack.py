@@ -86,7 +86,7 @@ def build_pack(
             "ci_runs_full_pipeline": False,
             "model_metrics_embedded": bool(metrics),
             "note": (
-                "The pack certifies repository controls, the split protocol, and the git SHA. "
+                "The pack records repository controls, the split protocol, and the git SHA. "
                 "Export does not train the model. Test scores are embedded only when "
                 "model_metrics.json is already on the machine. artifacts/ is gitignored, "
                 "so a GitHub Actions pack usually embeds no test scores. "
