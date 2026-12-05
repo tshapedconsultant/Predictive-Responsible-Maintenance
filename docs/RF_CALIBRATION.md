@@ -15,13 +15,16 @@ Brier score is the mean squared error of the predicted probability. Lower is bet
 | Balanced, pipeline default | 0.0153 | 0.0588 | -1.380 | 1.503 | 0.0603 | 0.0305 |
 | Unweighted | 0.0074 | 0.0341 | 0.124 | 1.133 | 0.0314 | 0.0305 |
 
-The intervals below are a 400-draw bootstrap of the test rows. The fitted forest is held fixed. They are not a bootstrap of retraining.
+The intervals below are a 2000-draw bootstrap of the test rows. Both forests are held fixed. This is not the uncertainty from training them again.
 
-Balanced Brier 95% interval: 0.0126 to 0.0182. Slope: 1.208 to 2.139.
-Unweighted Brier 95% interval: 0.0047 to 0.0106. Slope: 0.978 to 1.425.
+Balanced Brier 95% interval: 0.0123 to 0.0185. Slope: 1.210 to 2.180.
+Unweighted Brier 95% interval: 0.0046 to 0.0107. Slope: 0.981 to 1.416.
 
-Provenance: dataset SHA-256 `dc6630cd9b1f0f853922fad78a1b6436570d3f1ec863f1dd5c4340ac56bc8a8e`, git `e69e74d402742869b5961fcc8625ae19fdaa36f8`, Python 3.12.10, scikit-learn 1.9.0.
-The git value is the commit this script was run against. Saving this file takes a later commit.
+Paired difference, balanced minus unweighted, on the same resampled rows. Lower is better, so a positive difference means the balanced forest scored worse on that draw. Brier: 0.0053 to 0.0103. Natural-log loss: 0.0158 to 0.0332.
+A lower probability score is not, by itself, the better maintenance decision. That choice needs a cost and safety function.
+
+Provenance: dataset SHA-256 `dc6630cd9b1f0f853922fad78a1b6436570d3f1ec863f1dd5c4340ac56bc8a8e`, script SHA-256 `59293ad4f40508b44c0fc54f50b617d1bf7bec1d5431732d67e03008c7ab2fc9`, git `f03c79fde2dc757cff6cb66a4bf5b4432f173bad`, worktree clean, Python 3.12.10, scikit-learn 1.9.0.
+git_sha is HEAD when the script ran. worktree says whether other files were uncommitted, ignoring these two output files. script_sha256 is the hash of the script bytes that produced the numbers. Compare that hash with the script, because a dirty tree means HEAD alone is not the implementation.
 
 ## Reliability, balanced forest
 

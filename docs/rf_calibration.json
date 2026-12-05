@@ -16,10 +16,31 @@
     "bootstrap": true
   },
   "provenance": {
+    "dataset_path": "dataset/ai4i2020.csv",
     "dataset_sha256": "dc6630cd9b1f0f853922fad78a1b6436570d3f1ec863f1dd5c4340ac56bc8a8e",
-    "git_sha": "e69e74d402742869b5961fcc8625ae19fdaa36f8",
+    "script_path": "scripts/rf_calibration_check.py",
+    "script_sha256": "59293ad4f40508b44c0fc54f50b617d1bf7bec1d5431732d67e03008c7ab2fc9",
+    "git_sha": "f03c79fde2dc757cff6cb66a4bf5b4432f173bad",
+    "worktree": "clean",
     "python": "3.12.10",
-    "scikit_learn": "1.9.0"
+    "scikit_learn": "1.9.0",
+    "note": "git_sha is HEAD when the script ran. worktree says whether other files were uncommitted, ignoring these two output files. script_sha256 is the hash of the script bytes that produced the numbers. Compare that hash with the script, because a dirty tree means HEAD alone is not the implementation."
+  },
+  "paired_difference": {
+    "definition": "balanced_minus_unweighted",
+    "lower_is_better": true,
+    "draws": 2000,
+    "draws_used": 2000,
+    "seed": 42,
+    "model_held_fixed": true,
+    "brier_95": [
+      0.005322344406958993,
+      0.01027328724113312
+    ],
+    "natural_log_loss_95": [
+      0.015834612779241693,
+      0.03318399625655107
+    ]
   },
   "train_rows": 8000,
   "test_rows": 2000,
@@ -105,24 +126,25 @@
       }
     ],
     "bootstrap_test_rows": {
-      "draws": 400,
+      "draws": 2000,
+      "draws_used": 2000,
       "seed": 42,
       "model_held_fixed": true,
       "brier_95": [
-        0.012568547069077604,
-        0.0182317484198219
+        0.012251018363986088,
+        0.018466059028705895
       ],
       "natural_log_loss_95": [
-        0.05113377797652067,
-        0.0680912966541529
+        0.05008465102715844,
+        0.06833316921349873
       ],
       "calibration_intercept_95": [
-        -2.022572725887587,
-        -1.0271500411218408
+        -1.9677189232203498,
+        -1.013813447256868
       ],
       "calibration_slope_95": [
-        1.2082583708288155,
-        2.1388239257159816
+        1.2102977964862758,
+        2.1795704874556443
       ]
     }
   },
@@ -207,24 +229,25 @@
       }
     ],
     "bootstrap_test_rows": {
-      "draws": 400,
+      "draws": 2000,
+      "draws_used": 2000,
       "seed": 42,
       "model_held_fixed": true,
       "brier_95": [
-        0.00468472877712626,
-        0.010615348312120621
+        0.004582437260746836,
+        0.010684578541920382
       ],
       "natural_log_loss_95": [
-        0.023021424794241994,
-        0.04735472320162021
+        0.022538898893958645,
+        0.047547819374800925
       ],
       "calibration_intercept_95": [
-        -0.2651318113236238,
-        0.559709921733425
+        -0.2997168772539386,
+        0.5598481279351537
       ],
       "calibration_slope_95": [
-        0.9779808934401801,
-        1.4249219441422365
+        0.9812853615970791,
+        1.4161479319518855
       ]
     }
   },
