@@ -42,7 +42,7 @@ This project implements an end-to-end machine learning pipeline for predicting m
 
 - **ML Model Training**: Random Forest classifier with engineered features
 - **Explainability**: LIME and SHAP explanations for model interpretability
-- **Drift Detection**: Statistical monitoring of data distribution shifts
+- **Train versus holdout check**: Kolmogorov-Smirnov comparison of the two splits, with a Holm adjustment. Not live plant drift
 - **Product-type performance**: L, M, and H are product subgroups, not demographic groups
 - **Compliance Reporting**: Automated PDF generation for Responsible AI governance
 
@@ -76,22 +76,22 @@ The pipeline is designed with Responsible AI principles in mind: transparency, f
 
 ### Compliance & Governance
 - **Automated Compliance Reports**: Professional PDF reports for stakeholders and auditors
-- **Human Oversight Logging**: Track human interventions and decisions
-- **Model Documentation**: Complete model documentation with feature importance
-- **Audit Trail**: All artifacts saved for regulatory compliance
+- **Human oversight log**: An example CSV, when present. An empty file means nothing was recorded. It is not proof that no intervention happened, and it is not an approval gate
+- **Model Documentation**: Model documentation with feature importance
+- **Saved artifacts**: Local files from a run. Saving them is not a regulatory retention control
 
 ### Monitoring Dashboard
-- **Real-time Monitoring**: Interactive Streamlit dashboard for model health
+- **Artifact dashboard**: A Streamlit page that reads static files in `artifacts/`. It is not a live connection to plant telemetry
 - **Performance Metrics**: Visual display of accuracy, precision, recall, F1 score
 - **Drift Visualization**: Interactive charts showing drift detection results
 - **Fairness Dashboard**: Visual comparison of performance across machine types
 - **Feature Importance**: Interactive charts for model and SHAP feature importance
-- **System Health**: Real-time status of model, explainability, drift, and fairness
+- **File status**: Whether the artifact files are present on disk
 
 ## 🚀 Installation
 
 ### Prerequisites
-- Python 3.11 or higher (CI runs 3.11 and 3.12)
+- Python 3.11 or higher (CI runs 3.11 and 3.12). NumPy 2.5, SciPy 1.18, and SHAP 0.52 need Python 3.12, so the 3.11 job installs NumPy 2.4.6, SciPy 1.17.1, and SHAP 0.51.0. The calibration file was produced on Python 3.12.
 - pip package manager
 
 ### Step 1: Clone the Repository
@@ -132,8 +132,8 @@ python run_pipeline.py
 This will:
 1. Load and preprocess the dataset
 2. Train the Random Forest model
-3. Generate LIME and SHAP explanations
-4. Perform drift detection
+3. Generate LIME and SHAP explanations when those libraries are installed, for sample rows
+4. Compare training and holdout distributions
 5. Analyze fairness across machine types
 6. Generate compliance report PDF
 
@@ -161,10 +161,10 @@ streamlit run dashboard.py --server.port 8502
 scripts\start_dashboard.bat
 ```
 
-The dashboard provides real-time monitoring of:
+The dashboard reads static files in `artifacts/`. It does not monitor a live plant. It shows:
 - Model performance metrics
-- Data drift detection
-- Fairness analysis by machine type
+- The train-versus-holdout comparison
+- Performance by product type
 - Feature importance visualizations
 - System health status
 - Graphviz decision tree visualization
@@ -397,14 +397,13 @@ The generated `compliance_report.pdf` includes:
    - Feature contribution analysis
 
 8. **Human Oversight Logs**
-   - Intervention tracking
-   - Decision audit trail
+   - Example rows, when a CSV is present
+   - An empty file means no decision was recorded there
 
 9. **Compliance Notes**
-   - Transparency measures
-   - Data retention policies
-   - Bias prevention strategies
-   - Model update procedures
+   - Implemented controls, listed separately from controls that are not in this code
+   - Optional LIME and SHAP
+   - No 15-year retention mechanism and no quarterly retraining scheduler
 
 ### Generating Reports
 
@@ -525,7 +524,7 @@ timestamp,action,reason,model_prediction,human_decision
 2024-01-16 15:33:12,APPROVED,Standard prediction within acceptable confidence range,NO_FAILURE,NO_FAILURE
 ```
 
-The log tracks all human interventions where operators override or approve model predictions, providing a complete audit trail for regulatory compliance and model improvement.
+The rows above are an example. They are not a record of real decisions. An empty file shows that nothing was written there. It does not show that no intervention happened, and this repository does not block a prediction until a person approves it.
 
 ### Model Visualization (Graphviz)
 - **`model_decision_tree.dot`**: Graphviz DOT format file for visualizing Random Forest decision trees
@@ -682,16 +681,7 @@ The evidence pack's `ai_act_alignment` block lists the same article IDs and cont
 
 ### Python Packages
 
-See `requirements.txt` for complete list:
-- `pandas>=1.5.0` - Data manipulation
-- `numpy>=1.23.0` - Numerical computing
-- `scikit-learn>=1.2.0` - Machine learning
-- `scipy>=1.9.0` - Statistical tests
-- `lime>=0.2.0` - LIME explainability (optional)
-- `shap>=0.42.0` - SHAP explainability (optional)
-- `matplotlib>=3.5.0` - Visualizations
-- `reportlab>=3.6.0` - PDF generation
-- `pytest>=7.0.0` - Testing framework (optional, for tests)
+Versions are pinned in `requirements.txt`. On Python 3.12 the numerical pins are NumPy 2.5.2, SciPy 1.18.1, and SHAP 0.52.0. On Python 3.11 those three are NumPy 2.4.6, SciPy 1.17.1, and SHAP 0.51.0, because the newer releases do not install there. `lime`, `graphviz`, and `pytest-cov` stay optional lower bounds.
 
 ### System Requirements
 - **Python**: 3.11 or higher (GitHub Actions: 3.11 and 3.12)

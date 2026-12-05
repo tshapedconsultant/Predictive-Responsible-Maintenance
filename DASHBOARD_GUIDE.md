@@ -2,7 +2,7 @@
 
 ## Overview
 
-The monitoring dashboard provides real-time visualization and monitoring of the Predictive Maintenance ML Pipeline. It displays model performance metrics, drift detection results, fairness analysis, and system health status.
+The dashboard is a Streamlit page that reads static files in `artifacts/`. It is not a live connection to plant telemetry. It displays model performance, the train-versus-holdout comparison, performance by product type, and whether those files are present.
 
 ## Quick Start
 

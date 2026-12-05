@@ -403,11 +403,11 @@ def main():
     # Governance Overview Section
     story.append(Paragraph("<b>2. Governance Overview</b>", styles["Heading3"]))
     story.append(Paragraph("""
-    The Predictive Maintenance AI system follows Responsible AI governance across the full MLOps lifecycle:
-    • <b>Pre-development:</b> Cross-type performance equity and safety requirements defined, balanced dataset used.<br/>
-    • <b>Development:</b> Interpretable models (Random Forest) with LIME and SHAP explanations applied.<br/>
-    • <b>Deployment:</b> Human-in-the-loop and audit logging implemented.<br/>
-    • <b>Post-deployment:</b> Continuous drift detection and cross-type performance equity monitoring.<br/>
+    The Predictive Maintenance AI system records what this repository actually runs. A later section repeats the same split between implemented and not implemented.
+    • <b>Pre-development:</b> Cross-type performance equity and safety requirements are written down. The table is a synthetic, low-noise dataset with an imbalanced failure target. The stored test split has 61 failures in 2,000 runs, which is 3.05 percent. It is not a balanced dataset.<br/>
+    • <b>Development:</b> Random Forest. LIME and SHAP run only if those libraries are installed, and only for sample rows. They are not attached to every prediction.<br/>
+    • <b>Deployment:</b> No gate blocks a prediction until a person approves it. A file of example rows is not an audit log of real decisions.<br/>
+    • <b>Post-deployment:</b> There is no continuous monitor of plant telemetry. The next section compares the training split with the holdout.<br/>
     • <b>Model Type:</b> Random Forest Classifier (100 trees, max depth 10)<br/>
     • <b>Features Used:</b> Type (L/M/H), Air Temperature, Process Temperature, Temperature Difference, Rotational Speed, Torque, Tool Wear, Power, Tool Wear×Torque. Identity columns (UDI, Product ID), failure-mode flags (TWF/HDF/PWF/OSF/RNF), and OSF_risk (label reconstruction) are excluded.<br/>
     • <b>Split protocol:</b> GroupShuffleSplit by UDI; encoder / imputer / scaler fit on train only; metrics reported on the test set.<br/>
@@ -417,21 +417,32 @@ def main():
     story.append(Spacer(1, 12))
 
     # Drift Detection Section
-    story.append(Paragraph("<b>3. Data Drift Monitoring</b>", styles["Heading3"]))
+    story.append(Paragraph("<b>3. Train versus holdout distributions</b>", styles["Heading3"]))
+    story.append(Paragraph(
+        "This section compares the training split with the holdout split. "
+        "It is not monitoring after deployment. "
+        "A feature is flagged when p_value_holm is below 0.05. "
+        "p_value is the raw Kolmogorov-Smirnov value and does not set the flag by itself.",
+        styles["BodyText"]
+    ))
     if not drift_df.empty:
-        drift_detected_count = (drift_df['drift_detected'].sum() 
+        drift_detected_count = (drift_df['drift_detected'].sum()
                                if 'drift_detected' in drift_df.columns else 0)
         story.append(Paragraph(
-            f"Monitored features: {len(drift_df)} | Features with drift: {int(drift_detected_count)}",
+            f"Compared features: {len(drift_df)} | Features flagged: {int(drift_detected_count)}",
             styles["BodyText"]
         ))
-        
-        # Show drift summary table
-        if 'drift_detected' in drift_df.columns:
-            drift_summary = drift_df[['feature', 'drift_detected', 'p_value']].copy()
-            story.append(build_table_from_df(drift_summary, max_rows=10))
+        columns = [name for name in ["feature", "drift_detected", "p_value", "p_value_holm"]
+                   if name in drift_df.columns]
+        if columns:
+            story.append(build_table_from_df(drift_df[columns].copy(), max_rows=10))
+        if "p_value_holm" not in drift_df.columns:
+            story.append(Paragraph(
+                "This file has no p_value_holm column, so its flag cannot be read as a Holm decision.",
+                styles["BodyText"]
+            ))
     else:
-        story.append(Paragraph("No drift report found.", styles["BodyText"]))
+        story.append(Paragraph("No train-versus-holdout report found.", styles["BodyText"]))
     story.append(Spacer(1, 12))
 
     # Cross-Type Performance Equity Assessment Section
@@ -744,8 +755,8 @@ def main():
     story.append(Paragraph("<b>6. Human Oversight Logs</b>", styles["Heading3"]))
     if not logs_df.empty:
         story.append(Paragraph(
-            "<i>Note: The following is an example log for demonstration purposes. "
-            "In production, this section would contain actual human intervention records.</i>",
+            "<i>These rows are an example. They are not a record of real decisions, "
+            "and this repository does not require a person to approve a prediction.</i>",
             styles["BodyText"]
         ))
         story.append(Spacer(1, 6))
@@ -755,7 +766,8 @@ def main():
         story.append(build_table_from_df(logs_df.head(max_log_rows)))
     else:
         story.append(Paragraph(
-            "No logs available. (This is normal if no human interventions have occurred.)", 
+            "No rows in the log file. That shows no decision was recorded there. "
+            "It does not show that no intervention happened.", 
             styles["BodyText"]
         ))
     story.append(Spacer(1, 12))

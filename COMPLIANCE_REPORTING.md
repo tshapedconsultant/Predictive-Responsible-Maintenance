@@ -255,7 +255,7 @@ Prediction: No Failure: 12.3%, Failure: 87.7%
 
 ### 8. Human Oversight Logs
 
-**Purpose**: Track human interventions and decisions
+**Purpose**: Print rows from a CSV when the file exists. An empty file means nothing was recorded. It does not prove that no intervention happened, and it is not an approval gate.
 
 **Contents**:
 - Total logged decisions

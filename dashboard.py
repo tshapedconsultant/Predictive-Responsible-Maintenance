@@ -15,7 +15,6 @@ import plotly.graph_objects as go
 from pathlib import Path
 from datetime import datetime
 import sys
-import time
 
 # Set page config
 st.set_page_config(
@@ -129,7 +128,8 @@ def main():
         st.caption(
             "This page reads static files in artifacts/. "
             "It is not a live connection to plant telemetry. "
-            "A checked box waits 30 seconds, then reads the files again. "
+            "A checked box schedules another read every 30 seconds. "
+            "The session is not frozen while it waits. "
             "A file that changes is read again on the next pass, because the cache key includes its modification time."
         )
 
@@ -152,7 +152,15 @@ def main():
         
         st.markdown("---")
         st.markdown(f"**Last Updated:** {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}")
-    
+
+    if auto_refresh:
+        render_reports_every_30s()
+    else:
+        render_reports()
+
+
+def render_reports():
+    """Draw the artifact tables. Called on a timer only when the box is checked."""
     # Load data
     model_metrics = read_json(ARTIFACTS / "model_metrics.json")
     fairness_data = read_json(ARTIFACTS / "fairness_report.json")
@@ -534,9 +542,12 @@ def main():
                     "Cross-product-type predicted-positive-rate gap": f"{fairness_data.get('demographic_parity', 0):.4f}",
                     "Timestamp": fairness_data.get('timestamp', 'N/A')
                 })
-    if auto_refresh:
-        time.sleep(30)
-        st.rerun()
+
+
+@st.fragment(run_every="30s")
+def render_reports_every_30s():
+    """Rerun only this block on a timer. The rest of the session keeps running."""
+    render_reports()
 
 
 if __name__ == "__main__":

@@ -1,13 +1,20 @@
 pandas==2.3.3
-numpy==2.5.2
 scikit-learn==1.9.0
-scipy==1.18.1
-shap==0.52.0
 matplotlib==3.11.1
 reportlab==5.0.1
 streamlit==1.62.0
 plotly==7.0.0
 pytest==8.4.2
+
+# Python 3.12 pins. These releases do not install on 3.11.
+numpy==2.5.2; python_version >= "3.12"
+scipy==1.18.1; python_version >= "3.12"
+shap==0.52.0; python_version >= "3.12"
+
+# Last releases of the same libraries that still install on Python 3.11.
+numpy==2.4.6; python_version < "3.12"
+scipy==1.17.1; python_version < "3.12"
+shap==0.51.0; python_version < "3.12"
 
 # Not installed in the environment that pinned the lines above.
 # Left as a lower bound so a fresh install can still add them.

@@ -122,7 +122,20 @@ def fit_forest(x_train, y_train, class_weight):
     return model
 
 
-def bootstrap_metrics(p: np.ndarray, y: np.ndarray, draws: int = 400, seed: int = 42) -> dict:
+def percentile_interval(values: list[float]) -> list[float]:
+    arr = np.asarray(values, dtype=float)
+    return [float(np.quantile(arr, 0.025)), float(np.quantile(arr, 0.975))]
+
+
+def _one_draw(p: np.ndarray, y: np.ndarray) -> tuple[float, float, float, float]:
+    return (
+        brier(p, y),
+        natural_log_loss(p, y),
+        *calibration_line(p, y),
+    )
+
+
+def bootstrap_metrics(p: np.ndarray, y: np.ndarray, draws: int = 2000, seed: int = 42) -> dict:
     """Percentile interval on the test rows. The fitted forest stays fixed."""
     rng = np.random.default_rng(seed)
     n = len(y)
@@ -132,25 +145,78 @@ def bootstrap_metrics(p: np.ndarray, y: np.ndarray, draws: int = 400, seed: int 
         yb = y[idx]
         if yb.min() == yb.max():
             continue
-        pb = p[idx]
-        briers.append(brier(pb, yb))
-        losses.append(natural_log_loss(pb, yb))
-        intercept, slope = calibration_line(pb, yb)
+        score, loss, intercept, slope = _one_draw(p[idx], yb)
+        briers.append(score)
+        losses.append(loss)
         intercepts.append(intercept)
         slopes.append(slope)
-
-    def interval(values: list[float]) -> list[float]:
-        arr = np.asarray(values, dtype=float)
-        return [float(np.quantile(arr, 0.025)), float(np.quantile(arr, 0.975))]
-
     return {
         "draws": draws,
+        "draws_used": len(briers),
         "seed": seed,
         "model_held_fixed": True,
-        "brier_95": interval(briers),
-        "natural_log_loss_95": interval(losses),
-        "calibration_intercept_95": interval(intercepts),
-        "calibration_slope_95": interval(slopes),
+        "brier_95": percentile_interval(briers),
+        "natural_log_loss_95": percentile_interval(losses),
+        "calibration_intercept_95": percentile_interval(intercepts),
+        "calibration_slope_95": percentile_interval(slopes),
+    }
+
+
+def paired_bootstrap(p_balanced: np.ndarray, p_unweighted: np.ndarray, y: np.ndarray, draws: int = 2000, seed: int = 42) -> dict:
+    """One resample of the test rows, scored on both forests.
+
+    The forests stay fixed. The difference is balanced minus unweighted.
+    Lower Brier and lower natural-log loss are better, so a positive
+    difference means the balanced forest scored worse on that draw.
+    """
+    rng = np.random.default_rng(seed)
+    n = len(y)
+    left_b, left_l, left_a, left_s = [], [], [], []
+    right_b, right_l, right_a, right_s = [], [], [], []
+    diff_b, diff_l = [], []
+    for _ in range(draws):
+        idx = rng.integers(0, n, n)
+        yb = y[idx]
+        if yb.min() == yb.max():
+            continue
+        brier_b, loss_b, a_b, s_b = _one_draw(p_balanced[idx], yb)
+        brier_u, loss_u, a_u, s_u = _one_draw(p_unweighted[idx], yb)
+        left_b.append(brier_b)
+        left_l.append(loss_b)
+        left_a.append(a_b)
+        left_s.append(s_b)
+        right_b.append(brier_u)
+        right_l.append(loss_u)
+        right_a.append(a_u)
+        right_s.append(s_u)
+        diff_b.append(brier_b - brier_u)
+        diff_l.append(loss_b - loss_u)
+
+    def pack(briers, losses, intercepts, slopes) -> dict:
+        return {
+            "draws": draws,
+            "draws_used": len(briers),
+            "seed": seed,
+            "model_held_fixed": True,
+            "brier_95": percentile_interval(briers),
+            "natural_log_loss_95": percentile_interval(losses),
+            "calibration_intercept_95": percentile_interval(intercepts),
+            "calibration_slope_95": percentile_interval(slopes),
+        }
+
+    return {
+        "balanced": pack(left_b, left_l, left_a, left_s),
+        "unweighted": pack(right_b, right_l, right_a, right_s),
+        "difference": {
+            "definition": "balanced_minus_unweighted",
+            "lower_is_better": True,
+            "draws": draws,
+            "draws_used": len(diff_b),
+            "seed": seed,
+            "model_held_fixed": True,
+            "brier_95": percentile_interval(diff_b),
+            "natural_log_loss_95": percentile_interval(diff_l),
+        },
     }
 
 
@@ -166,7 +232,6 @@ def pack_model(name: str, model, x_test, y_test) -> dict:
         "mean_predicted": float(p.mean()),
         "failure_fraction": float(y_test.mean()),
         "reliability": reliability(p, y_test),
-        "bootstrap_test_rows": bootstrap_metrics(p, y_test),
     }
 
 
@@ -188,6 +253,48 @@ def git_sha() -> str:
         ).strip()
     except (OSError, subprocess.CalledProcessError):
         return "unknown"
+
+
+def worktree_status() -> str:
+    """clean or dirty, ignoring the two files this script is about to write."""
+    try:
+        out = subprocess.check_output(
+            ["git", "status", "--porcelain"],
+            cwd=ROOT,
+            text=True,
+            stderr=subprocess.DEVNULL,
+        )
+    except (OSError, subprocess.CalledProcessError):
+        return "unknown"
+    pending = []
+    for line in out.splitlines():
+        path = line[3:].strip().replace("\\", "/")
+        if " -> " in path:
+            path = path.split(" -> ", 1)[1].strip()
+        if path in {"docs/RF_CALIBRATION.md", "docs/rf_calibration.json"}:
+            continue
+        pending.append(path)
+    return "clean" if not pending else "dirty"
+
+
+def provenance() -> dict:
+    script_path = Path(__file__).resolve()
+    return {
+        "dataset_path": "dataset/ai4i2020.csv",
+        "dataset_sha256": file_sha256(ROOT / "dataset" / "ai4i2020.csv"),
+        "script_path": "scripts/rf_calibration_check.py",
+        "script_sha256": file_sha256(script_path),
+        "git_sha": git_sha(),
+        "worktree": worktree_status(),
+        "python": platform.python_version(),
+        "scikit_learn": sklearn.__version__,
+        "note": (
+            "git_sha is HEAD when the script ran. "
+            "worktree says whether other files were uncommitted, ignoring these two output files. "
+            "script_sha256 is the hash of the script bytes that produced the numbers. "
+            "Compare that hash with the script, because a dirty tree means HEAD alone is not the implementation."
+        ),
+    }
 
 
 FOREST_CONFIG = {
@@ -228,7 +335,10 @@ def write_markdown(report: dict) -> None:
             f"{plain['mean_predicted']:.4f} | {plain['failure_fraction']:.4f} |"
         ),
         "",
-        "The intervals below are a 400-draw bootstrap of the test rows. The fitted forest is held fixed. They are not a bootstrap of retraining.",
+        (
+            f"The intervals below are a {balanced['bootstrap_test_rows']['draws']}-draw bootstrap of the test rows. "
+            "Both forests are held fixed. This is not the uncertainty from training them again."
+        ),
         "",
         (
             f"Balanced Brier 95% interval: {balanced['bootstrap_test_rows']['brier_95'][0]:.4f} "
@@ -244,12 +354,24 @@ def write_markdown(report: dict) -> None:
         ),
         "",
         (
+            "Paired difference, balanced minus unweighted, on the same resampled rows. "
+            "Lower is better, so a positive difference means the balanced forest scored worse on that draw. "
+            f"Brier: {report['paired_difference']['brier_95'][0]:.4f} "
+            f"to {report['paired_difference']['brier_95'][1]:.4f}. "
+            f"Natural-log loss: {report['paired_difference']['natural_log_loss_95'][0]:.4f} "
+            f"to {report['paired_difference']['natural_log_loss_95'][1]:.4f}."
+        ),
+        "A lower probability score is not, by itself, the better maintenance decision. That choice needs a cost and safety function.",
+        "",
+        (
             f"Provenance: dataset SHA-256 `{report['provenance']['dataset_sha256']}`, "
+            f"script SHA-256 `{report['provenance']['script_sha256']}`, "
             f"git `{report['provenance']['git_sha']}`, "
+            f"worktree {report['provenance']['worktree']}, "
             f"Python {report['provenance']['python']}, "
             f"scikit-learn {report['provenance']['scikit_learn']}."
         ),
-        "The git value is the commit this script was run against. Saving this file takes a later commit.",
+        report["provenance"]["note"],
         "",
         "## Reliability, balanced forest",
         "",
@@ -300,18 +422,17 @@ def main() -> None:
     y_train = np.asarray(y_train, dtype=float)
     y_test = np.asarray(y_test, dtype=float)
 
-    balanced = pack_model(
-        "balanced",
-        fit_forest(x_train, y_train, "balanced"),
-        x_test,
+    balanced_model = fit_forest(x_train, y_train, "balanced")
+    unweighted_model = fit_forest(x_train, y_train, None)
+    balanced = pack_model("balanced", balanced_model, x_test, y_test)
+    unweighted = pack_model("unweighted", unweighted_model, x_test, y_test)
+    pair = paired_bootstrap(
+        failure_probability(balanced_model, x_test),
+        failure_probability(unweighted_model, x_test),
         y_test,
     )
-    unweighted = pack_model(
-        "unweighted",
-        fit_forest(x_train, y_train, None),
-        x_test,
-        y_test,
-    )
+    balanced["bootstrap_test_rows"] = pair["balanced"]
+    unweighted["bootstrap_test_rows"] = pair["unweighted"]
     report = {
         "experiment": "random_forest_repository_split",
         "not_the_logistic_study": True,
@@ -323,12 +444,8 @@ def main() -> None:
             "preprocessors_fit": "train_only",
         },
         "forest": FOREST_CONFIG,
-        "provenance": {
-            "dataset_sha256": file_sha256(ROOT / "dataset" / "ai4i2020.csv"),
-            "git_sha": git_sha(),
-            "python": platform.python_version(),
-            "scikit_learn": sklearn.__version__,
-        },
+        "provenance": provenance(),
+        "paired_difference": pair["difference"],
         "train_rows": int(len(y_train)),
         "test_rows": int(len(y_test)),
         "test_failures": int(y_test.sum()),
