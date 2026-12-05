@@ -181,8 +181,12 @@ def build_summary(drift_df, fairness_data, lime_meta, shap_meta, model_metrics):
         total_features = 0
 
     # Determine fairness status
-    fairness_flag = ("Bias Detected ⚠️" if fairness_data.get("bias_detected") 
-                     else "No major bias ✅" if fairness_data else "N/A")
+    if not fairness_data:
+        fairness_flag = "N/A"
+    elif fairness_data.get("subgroup_performance_alert", fairness_data.get("bias_detected")):
+        fairness_flag = "Heuristic subgroup performance alert"
+    else:
+        fairness_flag = "No heuristic alert"
     
     # Check if explanations are available (LIME or SHAP)
     lime_available = lime_meta and lime_meta.get("explanations")
@@ -218,8 +222,13 @@ def build_summary(drift_df, fairness_data, lime_meta, shap_meta, model_metrics):
                if fairness_data else "N/A")
     
     # Extract demographic parity (cross-type performance equity metric)
-    demographic_parity = (f"{fairness_data.get('demographic_parity', 0) * 100:.2f}%" 
-                         if fairness_data else "N/A")
+    rate_gap_value = 0
+    if fairness_data:
+        rate_gap_value = fairness_data.get(
+            "cross_type_predicted_positive_rate_gap",
+            fairness_data.get("demographic_parity", 0),
+        )
+    demographic_parity = f"{rate_gap_value * 100:.2f}%" if fairness_data else "N/A"
 
     fnr_by_type = "N/A"
     if fairness_data and fairness_data.get("fnr_analysis"):
@@ -467,11 +476,16 @@ def main():
             styles["BodyText"]
         ))
         story.append(Paragraph(
-            f"<b>Bias Detected:</b> {'Yes ⚠️' if fairness_data.get('bias_detected') else 'No ✅'}",
+            f"<b>Subgroup performance alert (heuristic):</b> "
+            f"{'Yes' if fairness_data.get('subgroup_performance_alert', fairness_data.get('bias_detected')) else 'No'}. "
+            "The thresholds are fixed rules, not a bias test. "
+            "Comparing FPR with FNR uses different denominators. "
+            "A missed-failure rate above 8% is a performance alert.",
             styles["BodyText"]
         ))
         story.append(Paragraph(
-            f"<b>Cross-product-type predicted-positive-rate gap:</b> {fairness_data.get('demographic_parity', 0):.4f} "
+            f"<b>Cross-product-type predicted-positive-rate gap:</b> "
+            f"{fairness_data.get('cross_type_predicted_positive_rate_gap', fairness_data.get('demographic_parity', 0)):.4f} "
             f"(difference in predicted-failure rates across product types L, M, and H, not demographic groups)",
             styles["BodyText"]
         ))
@@ -499,21 +513,39 @@ def main():
             
             # Display FNR metrics
             fnr_by_type = fnr_info.get("fnr_by_type", {})
-            fnr_text = "<b>FNR by Machine Type:</b><br/>"
+            by_type = fairness_data.get("by_type", {})
+            fnr_text = "<b>FNR by product type:</b><br/>"
             for machine_type in ['L', 'M', 'H']:
                 if machine_type in fnr_by_type:
                     fnr_val = fnr_by_type[machine_type]
-                    fnr_text += f"• Type {machine_type}: {fnr_val:.2%} ({fnr_val*100:.2f}% missed failures)<br/>"
+                    detail = by_type.get(machine_type, {})
+                    wilson = detail.get("false_negative_rate_wilson_95")
+                    failures = detail.get("failure_count")
+                    wilson_text = ""
+                    if isinstance(wilson, list) and len(wilson) == 2:
+                        wilson_text = f", Wilson 95% {wilson[0]:.1%} to {wilson[1]:.1%}"
+                    count_text = f", {failures} failures" if failures is not None else ""
+                    fnr_text += (
+                        f"• Type {machine_type}: {fnr_val:.2%} missed failures"
+                        f"{count_text}{wilson_text}<br/>"
+                    )
             
             story.append(Paragraph(fnr_text, styles["BodyText"]))
             story.append(Spacer(1, 6))
             
             # Display disparity metrics
+            ratio = fnr_info.get("fnr_ratio")
+            if ratio is None:
+                ratio_line = "undefined, because a product type has a missed-failure rate of zero"
+            else:
+                ratio_line = f"{ratio:.2f} times the lowest"
             story.append(Paragraph(
-                f"<b>FNR Disparity Analysis:</b><br/>"
+                f"<b>FNR comparison:</b><br/>"
                 f"• Range: {fnr_info.get('min_fnr', 0):.2%} - {fnr_info.get('max_fnr', 0):.2%}<br/>"
-                f"• Difference: {fnr_info.get('fnr_difference', 0):.2%} ({fnr_info.get('fnr_difference', 0)*100:.2f} percentage points)<br/>"
-                f"• Ratio: {fnr_info.get('fnr_ratio', 1):.2f}x (highest FNR is {fnr_info.get('fnr_ratio', 1):.2f} times the lowest)<br/>",
+                f"• Difference: {fnr_info.get('fnr_difference', 0):.2%} "
+                f"({fnr_info.get('fnr_difference', 0)*100:.2f} percentage points)<br/>"
+                f"• Ratio: {ratio_line}<br/>"
+                "These cutoffs are heuristics. A wide Wilson interval means the rate is unstable.",
                 styles["BodyText"]
             ))
             story.append(Spacer(1, 6))

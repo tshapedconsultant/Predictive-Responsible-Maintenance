@@ -55,7 +55,7 @@ The dashboard will open automatically in your browser at `http://localhost:8501`
 - **Reload**: The checkbox waits 30 seconds, then reads the files again. The cache key includes each file's modification time
 
 ### 3. Fairness Analysis
-- **Bias Detection**: Overall bias status
+- **Subgroup performance alert**: A heuristic flag, not a bias test
 - **Cross-product-type predicted-positive-rate gap**: Difference in predicted-failure rates across product types L, M, and H
 - **Performance by Type**: Metrics comparison for L/M/H machine types
 - **FNR Analysis**: Critical false negative rate analysis
@@ -69,12 +69,12 @@ The dashboard will open automatically in your browser at `http://localhost:8501`
 ### 5. System Health Status
 - **Model Availability**: Check if model file exists
 - **Explainability Status**: LIME and SHAP availability
-- **Drift Monitoring**: Current drift detection status
-- **Fairness Status**: Bias detection status
+- **Train versus holdout**: Whether any feature is flagged after Holm
+- **Product-type status**: Whether the heuristic subgroup alert is on
 
 ### 6. Model Metadata
 - **Training Information**: Train/test sizes, dataset size, test accuracy (see `model_metrics.json`; do not reuse historical ~99% figures)
-- **Fairness Metrics**: Bias status, cross-product-type predicted-positive-rate gap, timestamp
+- **Product-type metrics**: Heuristic alert, cross-type predicted-positive-rate gap, timestamp
 
 ## Dashboard Sections
 
@@ -170,8 +170,8 @@ st.markdown("""
 
 1. **Run Pipeline First**: Always generate artifacts before viewing dashboard
 2. **Regular Updates**: Refresh dashboard after model retraining
-3. **Monitor Drift**: Check drift section regularly for data quality issues
-4. **Review Fairness**: Monitor fairness metrics to ensure equitable performance
+3. **Read the train-versus-holdout section**: It is the share of features flagged after Holm, not a production drift rate
+4. **Read the product-type alert as a heuristic**: It is not a bias finding. Missed-failure rates for types with few failures need the Wilson interval
 5. **Export Reports**: Use dashboard insights to supplement compliance reports
 
 ## Integration with CI/CD

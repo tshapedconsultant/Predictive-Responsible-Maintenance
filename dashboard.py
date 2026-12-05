@@ -183,6 +183,11 @@ def render_reports():
     drift_df = read_csv(ARTIFACTS / "drift_report.csv")
     lime_meta = read_json(ARTIFACTS / "lime_meta.json")
     shap_meta = read_json(ARTIFACTS / "shap_meta.json")
+    subgroup_alert = False
+    if fairness_data:
+        subgroup_alert = fairness_data.get(
+            "subgroup_performance_alert", fairness_data.get("bias_detected", False)
+        )
     
     # Check if data is available
     if not model_metrics and not fairness_data:
@@ -262,14 +267,17 @@ def render_reports():
         
         with col1:
             st.metric(
-                label="Features with Drift",
+                label="Features flagged after Holm",
                 value=f"{drift_count}/{total_features}",
                 delta=f"{drift_rate:.1f}%"
             )
         
         with col2:
             status_class = get_status_color(drift_rate, {'good': 10, 'warning': 30})
-            st.markdown(f"**Drift Rate:** <span class='{status_class}'>{drift_rate:.1f}%</span>", unsafe_allow_html=True)
+            st.markdown(
+                f"**Flagged feature percentage:** <span class='{status_class}'>{drift_rate:.1f}%</span>",
+                unsafe_allow_html=True,
+            )
         
         y_col, table_cols = drift_chart_columns(drift_df)
         if y_col in drift_df.columns:
@@ -315,7 +323,7 @@ def render_reports():
         if drift_count == 0:
             st.success("No feature is flagged after the Holm adjustment.")
     else:
-        st.info("ℹ️ Drift detection data not available. Run the ML pipeline to generate drift reports.")
+        st.info("Train/holdout report unavailable. Run the pipeline to write drift_report.csv.")
     
     st.markdown("---")
     
@@ -330,19 +338,28 @@ def render_reports():
     )
     
     if fairness_data and 'by_type' in fairness_data:
-        # Bias status
-        bias_detected = fairness_data.get('bias_detected', False)
+        subgroup_alert = fairness_data.get(
+            "subgroup_performance_alert", fairness_data.get("bias_detected", False)
+        )
         col1, col2 = st.columns(2)
-        
+
         with col1:
-            if bias_detected:
-                st.error("⚠️ Bias Detected")
+            if subgroup_alert:
+                st.error("Heuristic subgroup performance alert")
             else:
-                st.success("✅ No Major Bias Detected")
-        
+                st.success("No heuristic alert")
+            st.caption(
+                "The alert uses fixed thresholds. It is not a bias test. "
+                "|FPR − FNR| compares two different rates. "
+                "A missed-failure rate above 8% is a performance alert."
+            )
+
         with col2:
-            demographic_parity = fairness_data.get('demographic_parity', 0)
-            st.metric("Gap in predicted-failure rate across types", f"{demographic_parity:.4f}")
+            rate_gap = fairness_data.get(
+                "cross_type_predicted_positive_rate_gap",
+                fairness_data.get("demographic_parity", 0),
+            )
+            st.metric("Gap in predicted-failure rate across types", f"{rate_gap:.4f}")
         
         # Performance by type
         st.subheader("Performance Metrics by Machine Type")
@@ -526,27 +543,25 @@ def render_reports():
         else:
             st.error("❌ No Explainability")
     
-    # Drift monitoring status
     drift_available = not drift_df.empty
     with col3:
         if drift_available:
             if drift_count == 0:
-                st.success("✅ No Drift")
+                st.success("No features flagged")
             else:
-                st.warning(f"⚠️ {drift_count} Features with Drift")
+                st.warning(f"{int(drift_count)} features flagged after Holm")
         else:
-            st.info("ℹ️ Drift Data Unavailable")
-    
-    # Fairness status
+            st.info("Train/holdout report unavailable")
+
     fairness_available = bool(fairness_data)
     with col4:
         if fairness_available:
-            if not bias_detected:
-                st.success("✅ Fair")
+            if not subgroup_alert:
+                st.success("No heuristic alert")
             else:
-                st.error("⚠️ Bias Detected")
+                st.error("Heuristic subgroup alert")
         else:
-            st.info("ℹ️ Fairness Data Unavailable")
+            st.info("Product-type report unavailable")
     
     st.markdown("---")
     
@@ -570,10 +585,14 @@ def render_reports():
             st.subheader("Fairness Metrics")
             if fairness_data:
                 st.json({
-                    "Bias Detected": fairness_data.get('bias_detected', False),
+                    "Subgroup performance alert": fairness_data.get(
+                        "subgroup_performance_alert", fairness_data.get("bias_detected", False)
+                    ),
                     "Metrics Scope": fairness_data.get('metrics_scope', 'test_only'),
                     "Overall Accuracy": f"{fairness_data.get('overall_accuracy', 0):.4f}",
-                    "Cross-product-type predicted-positive-rate gap": f"{fairness_data.get('demographic_parity', 0):.4f}",
+                    "Cross-product-type predicted-positive-rate gap": (
+                        f"{fairness_data.get('cross_type_predicted_positive_rate_gap', fairness_data.get('demographic_parity', 0)):.4f}"
+                    ),
                     "Timestamp": fairness_data.get('timestamp', 'N/A')
                 })
 

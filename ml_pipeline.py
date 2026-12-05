@@ -207,6 +207,12 @@ def fit_train_preprocessors(X_train):
 
     Fitting on the full dataset (or on test) leaks test-set moments into
     the features the model sees at training time.
+
+    LabelEncoder orders H, L, M as 0, 1, 2. A tree can split those integers
+    as if the product types were ordered. One-hot codes would treat them as
+    names. That change needs a new fit and new metrics, so this benchmark
+    keeps the integer codes. An unseen type is not mapped to the first class:
+    transform raises ValueError.
     """
     X_train = X_train.copy()
     encoder = LabelEncoder()
@@ -1546,6 +1552,28 @@ def train_holdout_distribution_check(X_train, X_test, feature_names):
         return pd.DataFrame()
 
 
+def wilson_interval(successes: int, n: int, z: float = 1.96):
+    """Wilson interval for k successes in n trials. None when n is zero."""
+    if n <= 0:
+        return None
+    phat = successes / n
+    z2 = z * z
+    denom = 1.0 + z2 / n
+    center = (phat + z2 / (2.0 * n)) / denom
+    margin = z * np.sqrt((phat * (1.0 - phat) + z2 / (4.0 * n)) / n) / denom
+    return [float(max(0.0, center - margin)), float(min(1.0, center + margin))]
+
+
+def finite_fnr_ratio(min_fnr: float, max_fnr: float):
+    """Ratio of missed-failure rates. None when the smaller rate is zero.
+
+    A zero denominator is not infinity. JSON cannot store Infinity.
+    """
+    if min_fnr > 0:
+        return float(max_fnr / min_fnr)
+    return None
+
+
 def detect_drift(X_train, X_test, feature_names):
     """Old name. This compares the training split with the holdout. It is not production monitoring."""
     return train_holdout_distribution_check(X_train, X_test, feature_names)
@@ -1600,7 +1628,7 @@ def analyze_fairness(df, model, X, y):
         # ANALYZE BY MACHINE TYPE
         # ====================================================================
         fairness_results = {}
-        bias_detected = False
+        alert_reasons = []
         
         # Expected distribution: L (50%), M (30%), H (20%)
         expected_dist = {'L': 0.50, 'M': 0.30, 'H': 0.20}
@@ -1644,6 +1672,8 @@ def analyze_fairness(df, model, X, y):
                 fpr = fp / (fp + tn) if (fp + tn) > 0 else 0  # False Positive Rate
                 fnr = fn / (fn + tp) if (fn + tp) > 0 else 0  # False Negative Rate
                 
+                failure_count = int(fn + tp)
+                missed_count = int(fn)
                 # Store results for this machine type
                 fairness_results[machine_type] = {
                     "accuracy": float(accuracy),
@@ -1654,18 +1684,25 @@ def analyze_fairness(df, model, X, y):
                     "predicted_failure_rate": float(pred_failure_rate),
                     "false_positive_rate": float(fpr),
                     "false_negative_rate": float(fnr),
+                    "failure_count": failure_count,
+                    "missed_failure_count": missed_count,
+                    "false_negative_rate_wilson_95": wilson_interval(missed_count, failure_count),
                     "sample_size": int(len(type_actual)),
                     "expected_proportion": float(expected_dist[machine_type]),
                     "actual_proportion": float(len(type_actual) / len(df)),
-                    "bias_score": float(abs(failure_rate - pred_failure_rate))
+                    "predicted_vs_actual_gap": float(abs(failure_rate - pred_failure_rate))
                 }
-                
-                # Check for significant bias
-                # Bias detected if:
-                # - Predicted failure rate differs from actual by > 10%
-                # - False positive/negative rates differ by > 15% (within same type)
-                if abs(failure_rate - pred_failure_rate) > 0.1 or abs(fpr - fnr) > 0.15:
-                    bias_detected = True
+
+                # Heuristic alerts. They are not a test of demographic bias.
+                if abs(failure_rate - pred_failure_rate) > 0.1:
+                    alert_reasons.append(
+                        f"{machine_type}: absolute gap between predicted and actual failure rate is above 0.10"
+                    )
+                if abs(fpr - fnr) > 0.15:
+                    alert_reasons.append(
+                        f"{machine_type}: |FPR - FNR| is above 0.15. "
+                        "Those two rates have different denominators. This is not a comparison between product types."
+                    )
         
         # ====================================================================
         # CROSS-TYPE FNR ANALYSIS (CRITICAL FOR PREDICTIVE MAINTENANCE)
@@ -1680,7 +1717,7 @@ def analyze_fairness(df, model, X, y):
                 min_fnr = min(fnr_values.values())
                 max_fnr = max(fnr_values.values())
                 fnr_difference = max_fnr - min_fnr
-                fnr_ratio = max_fnr / min_fnr if min_fnr > 0 else float('inf')
+                fnr_ratio = finite_fnr_ratio(min_fnr, max_fnr)
                 
                 # Get sample sizes for context
                 sample_sizes = {t: fairness_results[t].get("sample_size", 0) 
@@ -1688,18 +1725,30 @@ def analyze_fairness(df, model, X, y):
                 type_h_failures = fairness_results.get('H', {}).get('sample_size', 0) * \
                                  fairness_results.get('H', {}).get('actual_failure_rate', 0)
                 
-                # CRITICAL: Flag bias if FNR difference is significant
-                # Thresholds:
-                # - FNR difference > 5 percentage points (0.05)
-                # - FNR ratio > 2.0x (one type has 2x+ higher missed failure rate)
-                # - Absolute FNR > 8% for any type (high missed failure rate)
-                if fnr_difference > 0.05 or fnr_ratio > 2.0 or max_fnr > 0.08:
-                    bias_detected = True
+                # Heuristic thresholds, not a bias test:
+                # - FNR difference across types above 0.05
+                # - FNR ratio above 2 when both rates are positive
+                # - Any type FNR above 0.08, which is a performance alert
+                if fnr_difference > 0.05:
+                    alert_reasons.append(
+                        "Missed-failure rates differ by more than 0.05 across product types"
+                    )
+                if fnr_ratio is not None and fnr_ratio > 2.0:
+                    alert_reasons.append(
+                        "The ratio of missed-failure rates is above 2"
+                    )
+                if max_fnr > 0.08:
+                    alert_reasons.append(
+                        "A product type has a missed-failure rate above 0.08. "
+                        "That is a performance alert, not evidence of bias."
+                    )
+                ratio_text = "undefined" if fnr_ratio is None else f"{fnr_ratio:.2f}"
+                if alert_reasons:
                     logging.warning(
-                        f"⚠️  CRITICAL: Significant FNR disparity detected across machine types! "
+                        "Heuristic subgroup performance alert. "
                         f"FNR range: {min_fnr*100:.2f}% - {max_fnr*100:.2f}% "
-                        f"(difference: {fnr_difference*100:.2f}pp, ratio: {fnr_ratio:.2f}x). "
-                        f"This indicates performance equity gap in failure detection."
+                        f"(difference: {fnr_difference*100:.2f} percentage points, ratio: {ratio_text}). "
+                        "L, M, and H are product types. These thresholds are not a bias test."
                     )
                     # Add data scarcity context for Type H
                     if 'H' in fnr_values and fnr_values['H'] == max_fnr:
@@ -1709,22 +1758,20 @@ def analyze_fairness(df, model, X, y):
                             "That is not, by itself, proof that scarcity caused the gap."
                         )
                     
-                    # Store FNR analysis (will be added to fairness_data later)
-                    fnr_analysis = {
-                        "min_fnr": float(min_fnr),
-                        "max_fnr": float(max_fnr),
-                        "fnr_difference": float(fnr_difference),
-                        "fnr_ratio": float(fnr_ratio),
-                        "fnr_by_type": {k: float(v) for k, v in fnr_values.items()},
-                        "bias_detected_due_to_fnr": True,
-                        "warning": (
-                            "Missed-failure rates differ across product types L, M, and H. "
-                            "These are product subgroups, not demographic groups. "
-                            "A small failure count can move the rate. Scarcity is a hypothesis, not a demonstrated cause."
-                        )
-                    }
-                else:
-                    fnr_analysis = None
+                fnr_analysis = {
+                    "min_fnr": float(min_fnr),
+                    "max_fnr": float(max_fnr),
+                    "fnr_difference": float(fnr_difference),
+                    "fnr_ratio": fnr_ratio,
+                    "fnr_ratio_status": "defined" if fnr_ratio is not None else "undefined_zero_missed_failure_rate",
+                    "fnr_by_type": {k: float(v) for k, v in fnr_values.items()},
+                    "warning": (
+                        "Missed-failure rates differ across product types L, M, and H. "
+                        "These are product subgroups, not demographic groups. "
+                        "A small failure count can move the rate. Scarcity is a hypothesis, not a demonstrated cause. "
+                        "The thresholds below are heuristics, not a bias test."
+                    ),
+                }
             else:
                 fnr_analysis = None
         else:
@@ -1739,53 +1786,41 @@ def analyze_fairness(df, model, X, y):
         overall_recall = recall_score(y, y_pred, zero_division=0)
         overall_f1 = f1_score(y, y_pred, zero_division=0)
         
-        # ====================================================================
-        # DEMOGRAPHIC PARITY
-        # ====================================================================
-        # Measures if prediction rates are similar across machine types
-        # Lower is better (0.0 = perfect parity)
+        # Gap in predicted-failure rate across product types. Not a demographic measure.
         try:
-            if len(fairness_results) >= 2:
-                pred_rates = [fairness_results[t]["predicted_failure_rate"] 
-                             for t in ['L', 'M', 'H'] if t in fairness_results]
-                if pred_rates:
-                    demographic_parity = max(pred_rates) - min(pred_rates)
-                else:
-                    demographic_parity = 0.0
-            else:
-                demographic_parity = 0.0
+            pred_rates = [fairness_results[t]["predicted_failure_rate"]
+                          for t in ["L", "M", "H"] if t in fairness_results]
+            rate_gap = float(max(pred_rates) - min(pred_rates)) if len(pred_rates) >= 2 else 0.0
         except Exception as e:
-            logging.warning(f"Error calculating demographic parity: {e}")
-            demographic_parity = 0.0
-        
-        # ====================================================================
-        # SAVE RESULTS
-        # ====================================================================
+            logging.warning(f"Error calculating the cross-type predicted-positive-rate gap: {e}")
+            rate_gap = 0.0
+
+        subgroup_performance_alert = len(alert_reasons) > 0
         fairness_data = {
-            "bias_detected": bias_detected,
+            "subgroup_performance_alert": subgroup_performance_alert,
+            "alert_kind": "heuristic",
+            "alert_reasons": alert_reasons,
             "metrics_scope": "test_only",
             "overall_accuracy": float(overall_accuracy),
             "overall_precision": float(overall_precision),
             "overall_recall": float(overall_recall),
             "overall_f1": float(overall_f1),
-            "demographic_parity": float(demographic_parity),
+            "cross_type_predicted_positive_rate_gap": rate_gap,
             "by_type": fairness_results,
-            "timestamp": datetime.utcnow().isoformat() + " UTC"
+            "timestamp": datetime.utcnow().isoformat() + " UTC",
         }
-        
-        # Add FNR analysis if it was calculated and detected bias
-        if 'fnr_analysis' in locals() and fnr_analysis is not None:
+        if fnr_analysis is not None:
             fairness_data["fnr_analysis"] = fnr_analysis
-        
+
         try:
             with open(ARTIFACTS / "fairness_report.json", "w") as f:
-                json.dump(fairness_data, f, indent=2)
+                json.dump(fairness_data, f, indent=2, allow_nan=False)
         except Exception as e:
             logging.error(f"Error saving fairness report: {e}")
             raise
-        
-        logging.info(f"Fairness analysis complete. Bias detected: {bias_detected}")
-        logging.info(f"Cross-product-type predicted-positive-rate gap: {demographic_parity:.4f}")
+
+        logging.info(f"Subgroup performance alert: {subgroup_performance_alert}")
+        logging.info(f"Cross-product-type predicted-positive-rate gap: {rate_gap:.4f}")
         return fairness_data
     
     except Exception as e:

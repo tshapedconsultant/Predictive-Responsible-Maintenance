@@ -57,6 +57,7 @@ The pipeline is designed with Responsible AI principles in mind: transparency, f
   - Power calculation (Power Failure physics)
   - Tool wear × Torque (Overstrain Failure physics)
 - **No-leakage split**: GroupShuffleSplit by `UDI`; encoder / imputer / `StandardScaler` fit on train only
+- **Type codes**: `LabelEncoder` on the training rows orders H, L, M as 0, 1, 2. A tree can split those integers as if the types were ordered. One-hot codes would treat them as names. An unseen type is not mapped to the first class: `transform` raises `ValueError`. Changing the encoding is a later experiment, because it needs a new fit and new metrics
 - **Metrics**: Always read the current test-set numbers from `artifacts/model_metrics.json` — do not reuse historical ~99% figures
 
 ### Explainability
@@ -206,8 +207,8 @@ Predictive-Responsible-Maintenance/
 │   ├── fairness_report.json    # Fairness analysis (test set)
 │   └── *.png                   # SHAP visualizations
 │
-├── logs/                       # Human oversight logs
-│   └── alert_logs.csv          # Intervention logs
+├── logs/                       # Example rows only, not an approval log
+│   └── alert_logs.csv          # Illustrative CSV, not a decision audit trail
 │
 ├── tests/                      # Unit tests
 │   ├── test_ml_pipeline.py     # Tests for ML pipeline
@@ -220,7 +221,7 @@ Predictive-Responsible-Maintenance/
     ├── RF_CALIBRATION.md       # This forest only, 8,000/2,000 split
     ├── rf_calibration.json
     ├── Predictive_Maintenance_System_Guide.docx
-    └── Responsible AI for Predictive Maintenance_ A Compl... .pdf
+    └── Responsible AI for Predictive Maintenance_ A Compl... .pdf  # Historical. Moved in 571b0a3. Not a current export.
 ```
 
 ## 📖 Usage
@@ -452,12 +453,12 @@ The reports document **alignment themes**, not legal compliance or certification
 
 ### Key Compliance Features
 
-- ✅ **Transparency**: Full model documentation and explanations
-- ✅ **Fairness**: Cross-type performance equity analysis
-- ✅ **Accountability**: Human oversight logging
-- ✅ **Robustness**: Drift detection and monitoring
-- ✅ **Privacy**: Data retention policies documented
-- ✅ **Auditability**: Complete artifact preservation
+- **Transparency**: Model documentation. LIME and SHAP run only if installed, and only for sample rows
+- **Product-type performance**: L, M, and H are product types. The JSON field is `cross_type_predicted_positive_rate_gap`. `subgroup_performance_alert` is a heuristic, not a bias test
+- **Accountability**: There is no human-approval gate. `logs/alert_logs.csv` is an example file, not an audit trail of decisions
+- **Train versus holdout**: Kolmogorov-Smirnov with a Holm adjustment. This is not production drift monitoring
+- **Privacy**: No retention mechanism is implemented. A 15-year policy is not in this code
+- **Saved files**: A run writes local artifacts. That is not a regulatory archive
 
 ## 📦 Output Artifacts
 
@@ -486,13 +487,14 @@ The reports document **alignment themes**, not legal compliance or certification
 - **`fairness_report.json`**: Fairness analysis by machine type. Example **schema** (matches the producer; not a claimed score):
   ```json
   {
-    "bias_detected": "<boolean>",
+    "subgroup_performance_alert": "<boolean, heuristic>",
+    "alert_kind": "heuristic",
     "metrics_scope": "test_only",
     "overall_accuracy": "<computed on test split>",
     "overall_precision": "<computed on test split>",
     "overall_recall": "<computed on test split>",
     "overall_f1": "<computed on test split>",
-    "demographic_parity": "<computed on test split>",
+    "cross_type_predicted_positive_rate_gap": "<max predicted-failure rate minus min, across L, M, H>",
     "by_type": {
       "L": {},
       "M": {},
@@ -512,7 +514,7 @@ The reports document **alignment themes**, not legal compliance or certification
 - **`shap_feature_importance.png`**: Feature importance bar chart
 
 ### Human Oversight Logs
-- **`logs/alert_logs.csv`**: Human intervention and decision audit trail
+- **`logs/alert_logs.csv`**: Example rows. An empty file means nothing was recorded. It is not an approval gate and it is not a retention archive.
 
 **Mock Log Example:**
 ```csv
@@ -814,7 +816,7 @@ Predictive-Responsible-Maintenance/
     ├── RF_CALIBRATION.md
     ├── rf_calibration.json
     ├── Predictive_Maintenance_System_Guide.docx
-    └── Responsible AI for Predictive Maintenance_ A Compl... .pdf
+    └── Responsible AI for Predictive Maintenance_ A Compl... .pdf  # Historical. Moved in 571b0a3. Not a current export.
 ```
 
 ### Quick Links

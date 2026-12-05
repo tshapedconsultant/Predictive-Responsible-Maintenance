@@ -351,7 +351,10 @@ class TestDataValidation:
             
             if fairness_data:
                 # Check required keys
-                assert 'bias_detected' in fairness_data
+                assert (
+                    'subgroup_performance_alert' in fairness_data
+                    or 'bias_detected' in fairness_data
+                )
                 assert 'overall_accuracy' in fairness_data
                 assert fairness_data['overall_accuracy'] is not None
                 assert fairness_data.get('metrics_scope') == 'test_only'
@@ -414,6 +417,75 @@ def test_report_states_holm_and_does_not_revive_old_claims(tmp_path, monkeypatch
         "Data Drift Monitoring",
     ):
         assert retired not in text
+
+
+def _pdf_text(data: bytes) -> str:
+    """Pull text out of a ReportLab PDF (ASCII85, then zlib)."""
+    import base64
+    import zlib
+
+    parts = []
+    idx = 0
+    while True:
+        start_at = data.find(b"stream", idx)
+        if start_at < 0:
+            break
+        if start_at >= 3 and data[start_at - 3:start_at] == b"end":
+            idx = start_at + 6
+            continue
+        start = start_at + len(b"stream")
+        if data[start:start + 2] == b"\r\n":
+            start += 2
+        elif data[start:start + 1] in (b"\n", b"\r"):
+            start += 1
+        end = data.find(b"endstream", start)
+        if end < 0:
+            break
+        raw = data[start:end].rstrip(b"\r\n")
+        idx = end + len(b"endstream")
+        if raw.endswith(b"~>"):
+            raw = base64.a85decode(raw[:-2], adobe=False)
+        try:
+            raw = zlib.decompress(raw)
+        except zlib.error:
+            pass
+        parts.append(raw.decode("latin1", errors="ignore"))
+    return "\n".join(parts)
+
+
+def test_report_pdf_file_opens_and_contains_the_sections(tmp_path, monkeypatch):
+    """Build a real PDF. The story test above does not write one."""
+    import make_compliance_report as compliance
+
+    artifacts = tmp_path / "artifacts"
+    artifacts.mkdir()
+    pd.DataFrame({
+        "feature": ["power"],
+        "drift_detected": [False],
+        "p_value": [0.20],
+        "p_value_holm": [0.40],
+    }).to_csv(artifacts / "drift_report.csv", index=False)
+    out = tmp_path / "compliance_report.pdf"
+    monkeypatch.setattr(compliance, "ARTIFACTS", artifacts)
+    monkeypatch.setattr(compliance, "LOG_PATH", tmp_path / "missing_alert_logs.csv")
+    monkeypatch.setattr(compliance, "REPORT_PATH", out)
+    compliance.main()
+
+    data = out.read_bytes()
+    assert data.startswith(b"%PDF")
+    assert b"%%EOF" in data
+    import re
+
+    text = _pdf_text(data)
+    pieces = []
+    for chunk in re.findall(r"\((?:\\.|[^\\)])*\)", text):
+        inner = chunk[1:-1].replace(r"\(", "(").replace(r"\)", ")").replace(r"\\", "\\")
+        pieces.append(inner)
+    readable = " ".join(pieces)
+    assert "Train versus holdout" in readable
+    assert "Compliance Notes" in readable
+    assert "does not show that no intervention happened" in readable
+    assert "p_value_holm" in readable
 
 
 def test_chart_uses_holm_and_the_table_keeps_both_p_values():

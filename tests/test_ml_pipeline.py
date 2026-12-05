@@ -28,7 +28,9 @@ from ml_pipeline import (
     generate_lime_explanations,
     generate_shap_explanations,
     holm_adjusted,
+    finite_fnr_ratio,
     train_holdout_distribution_check,
+    wilson_interval,
     analyze_fairness,
     BASE_DIR,
     ARTIFACTS
@@ -235,6 +237,18 @@ class TestExplainability:
         assert 'global_importance' in shap_data
 
 
+class TestSubgroupRates:
+    def test_wilson_interval_stays_inside_zero_and_one(self):
+        low, high = wilson_interval(1, 6)
+        assert 0.0 <= low < high <= 1.0
+
+    def test_a_zero_missed_failure_rate_does_not_become_infinity(self):
+        assert finite_fnr_ratio(0.0, 0.25) is None
+        assert finite_fnr_ratio(0.0, 0.0) is None
+        assert finite_fnr_ratio(0.1, 0.3) == pytest.approx(3.0)
+        json.dumps({"fnr_ratio": finite_fnr_ratio(0.0, 0.25)}, allow_nan=False)
+
+
 class TestHolm:
     def test_holm_keeps_a_single_small_p_value_small(self):
         adjusted = holm_adjusted([0.01])
@@ -288,7 +302,10 @@ class TestFairnessAnalysis:
         
         if fairness_data:
             # Check required keys
-            assert 'bias_detected' in fairness_data
+            assert 'subgroup_performance_alert' in fairness_data
+            assert 'cross_type_predicted_positive_rate_gap' in fairness_data
+            assert 'bias_detected' not in fairness_data
+            assert 'demographic_parity' not in fairness_data
             assert 'metrics_scope' in fairness_data
             assert fairness_data['metrics_scope'] == 'test_only'
             assert 'overall_accuracy' in fairness_data
