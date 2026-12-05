@@ -84,7 +84,7 @@ The pipeline is designed with Responsible AI principles in mind: transparency, f
 ### Monitoring Dashboard
 - **Artifact dashboard**: A Streamlit page that reads static files in `artifacts/`. It is not a live connection to plant telemetry
 - **Performance Metrics**: Visual display of accuracy, precision, recall, F1 score
-- **Drift Visualization**: Interactive charts showing drift detection results
+- **Train/holdout comparison visualization**: Interactive charts of the Holm-adjusted comparison between the training split and the holdout
 - **Fairness Dashboard**: Visual comparison of performance across machine types
 - **Feature Importance**: Interactive charts for model and SHAP feature importance
 - **File status**: Whether the artifact files are present on disk
