@@ -1,10 +1,16 @@
-# Predictive Maintenance ML Pipeline
+# Predictive-Responsible-Maintenance
+
+An evidence-driven project for industrial AI decisions.
+
+From leakage-safe prediction to a decision about intervention.
+
+An end-to-end machine learning project on how data leakage, class weights, probability miscalibration, and small failure counts can undermine an industrial decision.
+
+Two complementary experiments sit side by side. They are not one leaderboard. The Random Forest uses this repository's grouped split, about 8,000 training runs and 2,000 test runs, with explainability, monitoring, and an evidence pack. The logistic regression uses a separate 6,000 / 2,000 / 2,000 split and asks when a risk estimate should go to a person instead of stopping the line. Scores from one split are not compared with scores from the other.
 
 [![CI](https://github.com/tshapedconsultant/Predictive-Responsible-Maintenance/actions/workflows/ci.yml/badge.svg)](https://github.com/tshapedconsultant/Predictive-Responsible-Maintenance/actions/workflows/ci.yml)
 [![Python 3.11+](https://img.shields.io/badge/python-3.11%2B-3776AB?logo=python&logoColor=white)](https://www.python.org/)
 [![License: GPL-3.0](https://img.shields.io/badge/license-GPL--3.0-blue.svg)](LICENSE)
-
-A comprehensive machine learning pipeline for predictive maintenance with Responsible AI compliance reporting, explainability, drift detection, and fairness analysis.
 
 GitHub: [tshapedconsultant/Predictive-Responsible-Maintenance](https://github.com/tshapedconsultant/Predictive-Responsible-Maintenance)
 
@@ -37,7 +43,7 @@ This project implements an end-to-end machine learning pipeline for predicting m
 - **ML Model Training**: Random Forest classifier with engineered features
 - **Explainability**: LIME and SHAP explanations for model interpretability
 - **Drift Detection**: Statistical monitoring of data distribution shifts
-- **Fairness Analysis**: Performance evaluation across machine types (L/M/H)
+- **Product-type performance**: L, M, and H are product subgroups, not demographic groups
 - **Compliance Reporting**: Automated PDF generation for Responsible AI governance
 
 The pipeline is designed with Responsible AI principles in mind: transparency, fairness, and **documented alignment** with regulatory themes — not a certification or conformity assessment. Training uses a **grouped split by machine UDI**, **train-only** encoder/imputer/scaler, and **no failure-mode or identity columns** as features. Headline ~99% accuracy on this dataset was a leakage artifact (see [No-leakage protocol](#no-leakage-protocol) and [EU AI Act alignment](#eu-ai-act-alignment-not-certification)). Accuracy is still a weak headline: on the current test split, 61 of 2,000 runs failed, so a model that never predicts failure is already 96.95% accurate. The numbers a reader can check without running code are in [docs/TEST_METRICS.md](docs/TEST_METRICS.md). They lead with false-negative rate by machine type. PR-AUC, Brier score, and calibration error are not in that pack.
