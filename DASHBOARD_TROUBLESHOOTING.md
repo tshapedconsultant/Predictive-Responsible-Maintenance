@@ -3,7 +3,7 @@
 ## If Dashboard Won't Start or Connect
 
 ### Step 1: Run the Batch File
-1. **Double-click `start_dashboard.bat`**
+1. **Double-click `scripts\start_dashboard.bat`**
 2. **Keep the window open** - don't close it!
 3. Wait for the message: "You can now view your Streamlit app in your browser"
 4. Open your browser to: http://localhost:8502

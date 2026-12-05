@@ -11,6 +11,7 @@ GitHub: [tshapedconsultant/Predictive-Responsible-Maintenance](https://github.co
 ## 📋 Table of Contents
 
 - [Overview](#overview)
+- [Test metrics without running code](docs/TEST_METRICS.md)
 - [Features](#features)
 - [Installation](#installation)
 - [Quick Start](#quick-start)
@@ -39,7 +40,7 @@ This project implements an end-to-end machine learning pipeline for predicting m
 - **Fairness Analysis**: Performance evaluation across machine types (L/M/H)
 - **Compliance Reporting**: Automated PDF generation for Responsible AI governance
 
-The pipeline is designed with Responsible AI principles in mind: transparency, fairness, and **documented alignment** with regulatory themes — not a certification or conformity assessment. Training uses a **grouped split by machine UDI**, **train-only** encoder/imputer/scaler, and **no failure-mode or identity columns** as features. Headline ~99% accuracy on this dataset was a leakage artifact (see [No-leakage protocol](#no-leakage-protocol) and [EU AI Act alignment](#eu-ai-act-alignment-not-certification)); report metrics from `artifacts/model_metrics.json` after a clean run.
+The pipeline is designed with Responsible AI principles in mind: transparency, fairness, and **documented alignment** with regulatory themes — not a certification or conformity assessment. Training uses a **grouped split by machine UDI**, **train-only** encoder/imputer/scaler, and **no failure-mode or identity columns** as features. Headline ~99% accuracy on this dataset was a leakage artifact (see [No-leakage protocol](#no-leakage-protocol) and [EU AI Act alignment](#eu-ai-act-alignment-not-certification)). Accuracy is still a weak headline: on the current test split, 61 of 2,000 runs failed, so a model that never predicts failure is already 96.95% accurate. The numbers a reader can check without running code are in [docs/TEST_METRICS.md](docs/TEST_METRICS.md). They lead with false-negative rate by machine type. PR-AUC, Brier score, and calibration error are not in that pack.
 
 ## ✨ Features
 
@@ -151,7 +152,7 @@ streamlit run dashboard.py
 streamlit run dashboard.py --server.port 8502
 
 # Option 3: Use the batch file (Windows)
-start_dashboard.bat
+scripts\start_dashboard.bat
 ```
 
 The dashboard provides real-time monitoring of:
@@ -180,7 +181,9 @@ Predictive-Responsible-Maintenance/
 │
 ├── .github/workflows/ci.yml    # pytest + evidence-pack artifact
 ├── scripts/
-│   └── export_evidence_pack.py # Deterministic JSON pack + sha256 sidecar
+│   ├── export_evidence_pack.py # Deterministic JSON pack + sha256 sidecar
+│   ├── start_dashboard.bat     # Windows launcher, port 8502
+│   └── run_dashboard.bat       # Windows launcher, port 8501
 │
 ├── dataset/
 │   └── ai4i2020.csv            # Training dataset
@@ -206,7 +209,7 @@ Predictive-Responsible-Maintenance/
 │   ├── test_export_evidence_pack.py
 │   └── test_compliance_report.py
 │
-└── compliance_report.pdf       # Generated compliance report
+└── docs/TEST_METRICS.md        # Test metrics readable without running code
 ```
 
 ## 📖 Usage
@@ -325,7 +328,7 @@ The `Tool_wear_Torque` metric combines cumulative damage (tool wear) with applie
 The synthetic dataset applies `σ_applied / σ_endurance` thresholds to label OSF. We keep `Tool_wear_Torque` as a sensor-derived input and **do not** pass the threshold ratio into the model.
 
 ### Performance Metrics
-Metrics are computed on the **held-out test set** after a grouped UDI split. They are written to `artifacts/model_metrics.json` (and into the evidence pack when that file exists). Do not cite a fixed accuracy here — the old ~99.10% figure mixed leakage (`OSF_risk`), full-data preprocessing, and train+test fairness.
+Metrics are computed on the **held-out test set** after a grouped UDI split. They are written to `artifacts/model_metrics.json` (and into the evidence pack when that file exists). Do not cite a fixed accuracy here — the old ~99.10% figure mixed leakage (`OSF_risk`), full-data preprocessing, and train+test fairness. The headline for a rare failure is the false-negative rate by type (L/M/H), then precision and recall. Accuracy is recorded and is not the headline. The current committed snapshot is [docs/TEST_METRICS.md](docs/TEST_METRICS.md).
 
 ## 📄 Compliance Reporting
 
@@ -347,7 +350,8 @@ The generated `compliance_report.pdf` includes:
    - Explainability availability
 
 2. **Model Performance**
-   - Test set accuracy
+   - False-negative rate by machine type, then precision and recall
+   - Test set accuracy, recorded and not the headline
    - Training/test sample sizes
    - Feature importance rankings
    - Performance notes
@@ -778,13 +782,12 @@ This project includes comprehensive documentation for Responsible AI practices i
 5. **DASHBOARD_GUIDE.md** / **QUICK_START_DASHBOARD.md** / **DASHBOARD_TROUBLESHOOTING.md**
    - Monitoring dashboard usage and local Streamlit ports
 
-6. **Responsible AI for Predictive Maintenance PDF**
-   - Comprehensive guide on Responsible AI principles
-   **Location**: `Responsible AI for Predictive Maintenance_ A Compl... .pdf`
+6. **[docs/TEST_METRICS.md](docs/TEST_METRICS.md)**
+   - Test-set false-negative rates a reader can see without running code
 
 7. **Generated Compliance Reports**
    - `compliance_report.pdf` - Automated Responsible AI compliance report
-   - Generated after running the ML pipeline
+   - Generated after running the ML pipeline. It is not stored in the repository.
 
 ### Documentation Structure
 
@@ -799,8 +802,9 @@ Predictive-Responsible-Maintenance/
 ├── .env.example                           # No secrets required
 ├── .github/workflows/ci.yml               # pytest + evidence pack
 ├── scripts/export_evidence_pack.py
-├── Responsible AI for Predictive Maintenance_ A Compl... .pdf
-└── Predictive_Maintenance_System_Guide.docx
+├── scripts/start_dashboard.bat
+├── scripts/run_dashboard.bat
+└── docs/TEST_METRICS.md
 ```
 
 ### Quick Links
@@ -813,7 +817,7 @@ Predictive-Responsible-Maintenance/
 
 ## 📝 License
 
-Copyright © 2024 **Andrés Lage** ([tshapedconsultant](https://github.com/tshapedconsultant)). Licensed under the **GNU General Public License v3.0 (GPL-3.0)** - see the [LICENSE](LICENSE) file for details. Unlike MIT, GPL-3.0 requires derivative works to be distributed under the same license with source available.
+Copyright © 2024–2026 **Andrés Lage** ([tshapedconsultant](https://github.com/tshapedconsultant)). Licensed under the **GNU General Public License v3.0 (GPL-3.0)** - see the [LICENSE](LICENSE) file for details. Unlike MIT, GPL-3.0 requires derivative works to be distributed under the same license with source available.
 
 ## 🙏 Acknowledgments
 

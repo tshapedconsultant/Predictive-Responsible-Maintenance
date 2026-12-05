@@ -3,7 +3,7 @@
 ## If Dashboard Won't Start Automatically
 
 ### Option 1: Run the Batch File
-Double-click `start_dashboard.bat` in the project folder.
+Double-click `scripts\start_dashboard.bat`. It starts from the project folder.
 
 ### Option 2: Manual Command
 Open PowerShell or Command Prompt in this folder and run:

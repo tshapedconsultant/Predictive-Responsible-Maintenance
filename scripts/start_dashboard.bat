@@ -1,6 +1,6 @@
 @echo off
-REM Change to the directory where this batch file is located
-cd /d "%~dp0"
+REM This file lives in scripts\. Run from the project folder, where dashboard.py is.
+cd /d "%~dp0\.."
 echo ========================================
 echo Starting Predictive Maintenance Dashboard
 echo ========================================

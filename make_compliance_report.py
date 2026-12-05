@@ -221,8 +221,16 @@ def build_summary(drift_df, fairness_data, lime_meta, shap_meta, model_metrics):
     demographic_parity = (f"{fairness_data.get('demographic_parity', 0) * 100:.2f}%" 
                          if fairness_data else "N/A")
 
+    fnr_by_type = "N/A"
+    if fairness_data and fairness_data.get("fnr_analysis"):
+        rates = fairness_data["fnr_analysis"].get("fnr_by_type", {})
+        parts = [f"{kind} {rates[kind]:.1%}" for kind in ("L", "M", "H") if kind in rates]
+        if parts:
+            fnr_by_type = ", ".join(parts)
+
     # Return summary dictionary (test-set metrics only — do not reintroduce train+test accuracy)
     return {
+        "False negative rate by type": fnr_by_type,
         "Test Set Accuracy": test_accuracy,
         "Fairness Accuracy (test set)": fairness_test_accuracy,
         "Precision": precision,
@@ -325,11 +333,13 @@ def main():
     story.append(Paragraph("<b>Executive Summary</b>", styles["Heading2"]))
     story.append(Paragraph(f"""
     <b>Report Date:</b> {summary['Timestamp']}<br/>
-    <b>Test Set Accuracy:</b> {summary['Test Set Accuracy']}<br/>
-    <b>Fairness Accuracy (test set):</b> {summary['Fairness Accuracy (test set)']}<br/>
-    <b>Precision:</b> {summary['Precision']}<br/>
+    <b>False negative rate by type (missed failures):</b> {summary['False negative rate by type']}<br/>
     <b>Recall:</b> {summary['Recall']}<br/>
+    <b>Precision:</b> {summary['Precision']}<br/>
     <b>F1 Score:</b> {summary['F1 Score']}<br/>
+    <b>Test set accuracy, not the headline:</b> {summary['Test Set Accuracy']}<br/>
+    Failures are rare, so a model that always says the machine survives is already accurate on most runs. Read the missed-failure rate before the accuracy.<br/>
+    PR-AUC, Brier score, and expected calibration error are not in this evidence pack, so this report does not quote them.<br/>
     <b>Data Drift:</b> {summary['Drift']}<br/>
     <b>Cross-Type Performance Equity:</b> {summary['Cross-Type Performance Equity']}<br/>
     <b>Demographic Parity:</b> {summary['Demographic Parity']}<br/>

@@ -1,4 +1,5 @@
 @echo off
+cd /d "%~dp0\.."
 echo Starting Predictive Maintenance Monitoring Dashboard...
 echo.
 echo The dashboard will open in your browser automatically.

@@ -150,16 +150,16 @@ def main():
     st.header("📈 Model Performance Overview")
     
     col1, col2, col3, col4 = st.columns(4)
-    
-    # Accuracy metric
-    accuracy = model_metrics.get('accuracy', 0) if model_metrics else 0
+
+    recall = fairness_data.get('overall_recall', 0) if fairness_data else 0
+    missed = (1.0 - recall) if fairness_data else None
     with col1:
         st.metric(
-            label="Test Accuracy",
-            value=f"{accuracy:.2%}",
+            label="Missed-failure rate",
+            value=f"{missed:.2%}" if missed is not None else "N/A",
             delta=None
         )
-    
+
     # Precision metric
     precision = fairness_data.get('overall_precision', 0) if fairness_data else 0
     with col2:
@@ -169,8 +169,6 @@ def main():
             delta=None
         )
     
-    # Recall metric
-    recall = fairness_data.get('overall_recall', 0) if fairness_data else 0
     with col3:
         st.metric(
             label="Recall",
@@ -186,9 +184,18 @@ def main():
             value=f"{f1:.2%}",
             delta=None
         )
-    
+
+    accuracy = model_metrics.get('accuracy', 0) if model_metrics else 0
+    fnr = (fairness_data or {}).get("fnr_analysis", {}).get("fnr_by_type", {})
+    if fnr:
+        st.caption(
+            "False-negative rate by type: "
+            f"L {fnr.get('L', 0):.1%}, M {fnr.get('M', 0):.1%}, H {fnr.get('H', 0):.1%}. "
+            f"Test accuracy is {accuracy:.2%}. Accuracy is not the headline, because most test runs do not fail. "
+            "PR-AUC, Brier score, and calibration error are not in this evidence pack."
+        )
     st.markdown("---")
-    
+
     # ========================================================================
     # SECTION 2: DRIFT DETECTION
     # ========================================================================
