@@ -89,7 +89,9 @@ def build_pack(
                 "The pack certifies repository controls, the split protocol, and the git SHA. "
                 "Export does not train the model. Test scores are embedded only when "
                 "model_metrics.json is already on the machine. artifacts/ is gitignored, "
-                "so a GitHub Actions pack usually embeds no test scores."
+                "so a GitHub Actions pack usually embeds no test scores. "
+                "The SHA-256 shows that the pack bytes match the digest. "
+                "It does not show who generated the file, and it does not stop someone from replacing the pack and the digest together."
             ),
         },
         "model_card": {

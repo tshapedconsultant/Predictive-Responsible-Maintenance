@@ -399,53 +399,35 @@ def load_and_preprocess_data(dataset_path=None, dataframe=None):
 # ============================================================================
 # CUSTOM SAMPLE WEIGHTS (Priority 2: Improve Learning)
 # ============================================================================
-def calculate_custom_sample_weights(X_train, y_train, df_train):
+def calculate_custom_sample_weights(X_train, y_train, df_train, encoder):
     """
-    Calculate custom sample weights that heavily penalize Type H false negatives.
-    
-    Strategy:
-    - Base weight: Use balanced class weights (handle class imbalance)
-    - Type H penalty: Apply 5x higher weight to Type H failure samples
-    - Type H FNR penalty: Apply 3x higher weight to Type H non-failure samples
-      (to reduce false negatives - missed failures)
-    
-    This forces the model to prioritize correctly identifying Type H failures.
-    
+    Balanced class weights, then 8x on Type H failures and 1.2x on Type M failures.
+
+    Type codes come from the fitted LabelEncoder. Alphabetical order is
+    H=0, L=1, M=2. Hard-coded codes would weight the wrong product type.
+    Type H survivals are not given an extra multiplier.
+
     Parameters:
         X_train: Training feature data
-        y_train: Training target data (0=no failure, 1=failure)
-        df_train: Training dataframe with Type column
-    
-    Returns:
-        sample_weights: Array of weights for each training sample
+        y_train: Training target (0 survival, 1 failure)
+        df_train: Training rows, including the original Type column
+        encoder: LabelEncoder fitted on the training Type values
     """
     from sklearn.utils.class_weight import compute_sample_weight
-    
-    # Start with balanced class weights
+
     base_weights = compute_sample_weight('balanced', y_train)
-    
-    # Get machine type for each sample from df_train
-    type_values = df_train['Type_encoded'].values if 'Type_encoded' in df_train.columns else np.zeros(len(X_train))
-    
-    # Create custom weights
+    if "Type" not in df_train.columns:
+        raise ValueError("Custom weights need the original Type column.")
+    type_values = encoder.transform(df_train["Type"].astype(str).to_numpy())
+    type_h_code = int(encoder.transform(["H"])[0])
+    type_m_code = int(encoder.transform(["M"])[0])
+
     custom_weights = base_weights.copy()
-    
-    # Type H = 2 (encoded), Type M = 1, Type L = 0
-    type_h_mask = (type_values == 2)
-    
-    # Apply 8x weight to Type H failure samples (critical to catch these)
-    # Increased significantly because Type H has very few failure examples (~21 total)
-    # Need to heavily emphasize these rare failure cases
+    type_h_mask = type_values == type_h_code
     type_h_failure_mask = type_h_mask & (y_train == 1)
     custom_weights[type_h_failure_mask] *= 8.0
-    
-    # DO NOT penalize Type H non-failures - this was causing the model to be too conservative
-    # and actually increasing FNR. Let the model learn naturally from the interaction features.
-    # type_h_no_failure_mask = type_h_mask & (y_train == 0)
-    # custom_weights[type_h_no_failure_mask] *= 1.0  # No penalty
-    
-    # Apply 1.2x weight to Type M failure samples (slight priority)
-    type_m_mask = (type_values == 1)
+
+    type_m_mask = type_values == type_m_code
     type_m_failure_mask = type_m_mask & (y_train == 1)
     custom_weights[type_m_failure_mask] *= 1.2
     
@@ -628,7 +610,9 @@ def train_random_forest(X, y, df=None, use_custom_weights=False, groups=None):
         # ====================================================================
         try:
             if use_custom_weights and df_train is not None:
-                sample_weights = calculate_custom_sample_weights(X_train, y_train, df_train)
+                sample_weights = calculate_custom_sample_weights(
+                    X_train, y_train, df_train, preprocessor["encoder"]
+                )
                 class_weight = None
                 logging.info("Using custom sample weights (Type H FNR reduction)")
             else:
@@ -1432,31 +1416,35 @@ def generate_shap_explanations(model, X_train, X_test, y_test, feature_names, or
             "error": str(e)
         }
 
+def holm_adjusted(p_values):
+    """Holm step-down adjustment. Returns one adjusted p-value per input."""
+    m = len(p_values)
+    if m == 0:
+        return []
+    order = sorted(range(m), key=lambda i: p_values[i])
+    adjusted = [0.0] * m
+    running = 0.0
+    for rank, idx in enumerate(order):
+        val = min(1.0, max(running, p_values[idx] * (m - rank)))
+        adjusted[idx] = val
+        running = val
+    return adjusted
+
+
 # ============================================================================
-# DRIFT DETECTION
+# TRAIN VERSUS HOLDOUT DISTRIBUTION CHECK
 # ============================================================================
-def detect_drift(X_train, X_test, feature_names):
+def train_holdout_distribution_check(X_train, X_test, feature_names):
     """
-    Detect data drift between training and test sets.
-    
-    Data drift occurs when the distribution of data changes over time.
-    For example: if training data had temperatures around 300K, but new data
-    has temperatures around 350K, that's drift. This can make the model less accurate.
-    
-    This function uses the Kolmogorov-Smirnov test to compare distributions:
-    - If p-value < 0.05: Drift detected (distributions are different)
-    - If p-value >= 0.05: No drift (distributions are similar)
-    
-    Parameters:
-        X_train: Training features
-        X_test: Test features
-        feature_names: List of feature names
-    
-    Returns:
-        drift_df: DataFrame with drift detection results for each feature
+    Compare the training split with the holdout split, feature by feature.
+
+    This is a Kolmogorov-Smirnov check between two partitions of the same
+    table. It is not longitudinal monitoring and it does not see plant
+    telemetry. A raw p-value below 0.05 on many features will flag noise.
+    The flag uses a Holm-adjusted p-value. The raw p-value is still stored.
     """
     try:
-        logging.info("Performing drift detection...")
+        logging.info("Comparing train and holdout distributions...")
         
         # Validate inputs
         if X_train.empty or X_test.empty:
@@ -1491,15 +1479,11 @@ def detect_drift(X_train, X_test, feature_names):
                         # Perform statistical test
                         # Returns: test statistic and p-value
                         ks_stat, p_value = stats.ks_2samp(train_data, test_data)
-                        # Drift detected if p-value < 0.05 (5% significance level)
-                        drift_detected = p_value < 0.05
-                        
-                        # Store results
                         drift_results.append({
                             "feature": str(feature),
-                            "drift_detected": bool(drift_detected),
-                            "p_value": float(p_value),           # Lower = more different
-                            "ks_statistic": float(ks_stat),       # Test statistic
+                            "comparison": "train_vs_holdout",
+                            "p_value": float(p_value),
+                            "ks_statistic": float(ks_stat),
                             "train_mean": float(np.mean(train_data)),  # Average in training
                             "test_mean": float(np.mean(test_data)),    # Average in test
                             "train_std": float(np.std(train_data)),   # Spread in training
@@ -1509,16 +1493,20 @@ def detect_drift(X_train, X_test, feature_names):
                         logging.warning(f"Drift detection failed for {feature}: {e}")
                         drift_results.append({
                             "feature": str(feature),
+                            "comparison": "train_vs_holdout",
                             "drift_detected": False,
                             "p_value": 1.0,
+                            "p_value_holm": 1.0,
                             "error": str(e)
                         })
                 else:
                     # For non-numeric features, can't use KS test
                     drift_results.append({
                         "feature": str(feature),
+                        "comparison": "train_vs_holdout",
                         "drift_detected": False,
                         "p_value": 1.0,
+                        "p_value_holm": 1.0,
                         "note": "Non-numeric feature, KS test not applicable"
                     })
             except Exception as e:
@@ -1526,9 +1514,16 @@ def detect_drift(X_train, X_test, feature_names):
                 continue
         
         if not drift_results:
-            logging.warning("No drift results generated.")
+            logging.warning("No distribution-check results generated.")
             return pd.DataFrame()
-        
+
+        numeric = [row for row in drift_results if "ks_statistic" in row]
+        adjusted = holm_adjusted([row["p_value"] for row in numeric])
+        for row, p_holm in zip(numeric, adjusted):
+            row["p_value_holm"] = float(p_holm)
+            row["drift_detected"] = bool(p_holm < 0.05)
+            row["flag_meaning"] = "train_holdout_difference_after_holm"
+
         # Save results to CSV file
         try:
             drift_df = pd.DataFrame(drift_results)
@@ -1547,8 +1542,13 @@ def detect_drift(X_train, X_test, feature_names):
         return drift_df
     
     except Exception as e:
-        logging.error(f"Critical error in drift detection: {e}")
+        logging.error(f"Critical error in the train-holdout distribution check: {e}")
         return pd.DataFrame()
+
+
+def detect_drift(X_train, X_test, feature_names):
+    """Old name. This compares the training split with the holdout. It is not production monitoring."""
+    return train_holdout_distribution_check(X_train, X_test, feature_names)
 
 # ============================================================================
 # FAIRNESS ANALYSIS
@@ -1564,7 +1564,7 @@ def analyze_fairness(df, model, X, y):
     3. Recall: Does it catch most actual failures?
     4. False Positive Rate: How often does it predict failure when there isn't one?
     5. False Negative Rate: How often does it miss actual failures?
-    6. Demographic Parity: Are failure prediction rates similar across types?
+    6. Cross-product-type predicted-positive-rate gap: Are predicted-failure rates similar across product types L, M, and H?
     
     Parameters:
         df: Test-split dataframe with Type column (not train+test)
@@ -1704,10 +1704,9 @@ def analyze_fairness(df, model, X, y):
                     # Add data scarcity context for Type H
                     if 'H' in fnr_values and fnr_values['H'] == max_fnr:
                         logging.warning(
-                            f"📊 DATA CONTEXT: Type H has only ~{int(type_h_failures)} failure samples "
-                            f"(vs ~{int(sample_sizes.get('L', 0) * fairness_results.get('L', {}).get('actual_failure_rate', 0))} for Type L). "
-                            f"This data scarcity is the primary cause of the FNR disparity. "
-                            f"More Type H failure data is needed to improve model performance."
+                            f"Type H has about {int(type_h_failures)} failure rows in this split. "
+                            "A small count makes the missed-failure rate unstable. "
+                            "That is not, by itself, proof that scarcity caused the gap."
                         )
                     
                     # Store FNR analysis (will be added to fairness_data later)
@@ -1718,9 +1717,11 @@ def analyze_fairness(df, model, X, y):
                         "fnr_ratio": float(fnr_ratio),
                         "fnr_by_type": {k: float(v) for k, v in fnr_values.items()},
                         "bias_detected_due_to_fnr": True,
-                        "warning": "Significant FNR disparity indicates performance equity gap. "
-                                  "Type H machines have higher missed failure rate, which is "
-                                  "critical in predictive maintenance."
+                        "warning": (
+                            "Missed-failure rates differ across product types L, M, and H. "
+                            "These are product subgroups, not demographic groups. "
+                            "A small failure count can move the rate. Scarcity is a hypothesis, not a demonstrated cause."
+                        )
                     }
                 else:
                     fnr_analysis = None
@@ -1784,7 +1785,7 @@ def analyze_fairness(df, model, X, y):
             raise
         
         logging.info(f"Fairness analysis complete. Bias detected: {bias_detected}")
-        logging.info(f"Demographic parity: {demographic_parity:.4f}")
+        logging.info(f"Cross-product-type predicted-positive-rate gap: {demographic_parity:.4f}")
         return fairness_data
     
     except Exception as e:
@@ -1853,7 +1854,7 @@ def main():
         
         # Step 4: Detect drift (non-critical, continue if fails)
         try:
-            drift_df = detect_drift(X_train, X_test, trained_features)
+            drift_df = train_holdout_distribution_check(X_train, X_test, trained_features)
         except Exception as e:
             logging.warning(f"Drift detection failed (continuing): {e}")
             drift_df = pd.DataFrame()

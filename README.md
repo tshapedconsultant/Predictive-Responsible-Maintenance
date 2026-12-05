@@ -67,7 +67,7 @@ The pipeline is designed with Responsible AI principles in mind: transparency, f
   - Individual sample explanations
 
 ### Monitoring & Analysis
-- **Drift Detection**: Kolmogorov-Smirnov statistical tests to detect data distribution shifts
+- **Train versus holdout check**: Kolmogorov-Smirnov tests between the training split and the holdout, with a Holm adjustment. This is not live plant drift.
 - **Performance by product type**: L, M, and H are product subgroups, not demographic groups
   - Accuracy, precision, recall, and F1 by type
   - False positive rate and false negative rate by type
@@ -373,15 +373,15 @@ The generated `compliance_report.pdf` includes:
    - Domain knowledge integration
    - Failure mode statistics
 
-4. **Data Drift Monitoring**
-   - Feature-level drift detection
-   - Statistical test results (p-values)
-   - Distribution comparisons
+4. **Train versus holdout distributions**
+   - Kolmogorov-Smirnov comparison of the training split with the holdout
+   - Holm-adjusted p-values
+   - Not live plant telemetry, and not a retrain trigger
 
 5. **Cross-Type Performance Equity Assessment**
    - Performance metrics by machine type (L/M/H)
    - Bias detection results
-   - Demographic parity metrics
+   - Cross-product-type predicted-positive-rate gap (L, M, and H are product types)
    - False Negative Rate (FNR) analysis
    - Root cause analysis for disparities
 
@@ -647,11 +647,13 @@ cd artifacts && sha256sum -c evidence-pack.sha256
 
 On Windows PowerShell you can still generate the pack; integrity is checked in GitHub Actions with `sha256sum -c`. Optional flags: `--git-sha`, `--generated-at` (ISO-8601 UTC) for a fixed timestamp.
 
+A matching SHA-256 shows that the file bytes match the digest. It does not show who generated the file, and it does not stop someone from replacing the pack and the digest together.
+
 ## No-leakage protocol
 
 | Control | What we do |
 | -------- | ----------- |
-| Grouped split | `GroupShuffleSplit` by machine `UDI` so the same unit is never in train and test |
+| Grouped split | `GroupShuffleSplit` by machine `UDI` so the same unit is never in train and test. In AI4I each UDI appears once, so this split does not separate repeated rows of the same asset. It is the preventive control for a dataset that does have repeats. A temporal split of real asset histories would be the next check. |
 | Train-only fit | `LabelEncoder`, median `SimpleImputer`, and `StandardScaler` are fit on **train** and applied to test |
 | No future / label features | Failure-mode flags `TWF/HDF/PWF/OSF/RNF` are outcomes, not inputs |
 | No identity features | `UDI` and `Product ID` are excluded |

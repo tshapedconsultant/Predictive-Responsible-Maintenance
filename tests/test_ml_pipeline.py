@@ -27,7 +27,8 @@ from ml_pipeline import (
     train_random_forest,
     generate_lime_explanations,
     generate_shap_explanations,
-    detect_drift,
+    holm_adjusted,
+    train_holdout_distribution_check,
     analyze_fairness,
     BASE_DIR,
     ARTIFACTS
@@ -100,31 +101,32 @@ class TestSampleWeights:
     """Tests for custom sample weight calculation"""
     
     def test_calculate_sample_weights(self):
-        """Test custom sample weight calculation"""
-        # Create dummy data
-        X_train = pd.DataFrame({
-            'Type_encoded': [0, 0, 1, 1, 2, 2],
-            'feature1': [1, 2, 3, 4, 5, 6]
-        })
+        """Type H and Type M multipliers follow the fitted encoder, not a guessed code."""
+        from sklearn.preprocessing import LabelEncoder
+        from sklearn.utils.class_weight import compute_sample_weight
+
         y_train = np.array([0, 1, 0, 1, 0, 1])
         df_train = pd.DataFrame({
-            'Type_encoded': [0, 0, 1, 1, 2, 2],
             'Type': ['L', 'L', 'M', 'M', 'H', 'H']
         })
-        
-        weights = calculate_custom_sample_weights(X_train, y_train, df_train)
-        
-        # Check weights are calculated
-        assert len(weights) == len(X_train)
-        assert all(w > 0 for w in weights)
-        
-        # Check Type H failure samples have higher weights
-        type_h_failures = (df_train['Type_encoded'] == 2) & (y_train == 1)
-        if type_h_failures.any():
-            type_h_failure_weights = weights[type_h_failures]
-            other_weights = weights[~type_h_failures]
-            # Type H failures should have higher weights (8x multiplier)
-            assert type_h_failure_weights.mean() > other_weights.mean()
+        encoder = LabelEncoder()
+        encoder.fit(df_train['Type'].astype(str))
+        df_train['Type_encoded'] = encoder.transform(df_train['Type'].astype(str))
+        x_train = pd.DataFrame({'feature1': [1, 2, 3, 4, 5, 6]})
+
+        weights = calculate_custom_sample_weights(x_train, y_train, df_train, encoder)
+        base = compute_sample_weight('balanced', y_train)
+        h_code = int(encoder.transform(['H'])[0])
+        m_code = int(encoder.transform(['M'])[0])
+        l_code = int(encoder.transform(['L'])[0])
+        assert [h_code, l_code, m_code] == [0, 1, 2]
+
+        h_fail = (df_train['Type_encoded'].to_numpy() == h_code) & (y_train == 1)
+        m_fail = (df_train['Type_encoded'].to_numpy() == m_code) & (y_train == 1)
+        l_fail = (df_train['Type_encoded'].to_numpy() == l_code) & (y_train == 1)
+        assert np.allclose(weights[h_fail], base[h_fail] * 8.0)
+        assert np.allclose(weights[m_fail], base[m_fail] * 1.2)
+        assert np.allclose(weights[l_fail], base[l_fail])
 
 
 class TestModelTraining:
@@ -233,6 +235,17 @@ class TestExplainability:
         assert 'global_importance' in shap_data
 
 
+class TestHolm:
+    def test_holm_keeps_a_single_small_p_value_small(self):
+        adjusted = holm_adjusted([0.01])
+        assert adjusted == [0.01]
+
+    def test_holm_raises_the_smallest_p_value_when_many_tests_are_run(self):
+        adjusted = holm_adjusted([0.01, 0.20, 0.40])
+        assert adjusted[0] == 0.03
+        assert max(adjusted) <= 1.0
+
+
 class TestDriftDetection:
     """Tests for drift detection"""
     
@@ -245,7 +258,7 @@ class TestDriftDetection:
         )
         
         # Detect drift
-        drift_df = detect_drift(X_train, X_test, list(X_train.columns))
+        drift_df = train_holdout_distribution_check(X_train, X_test, list(X_train.columns))
         
         # Check structure
         assert isinstance(drift_df, pd.DataFrame)
@@ -347,7 +360,7 @@ class TestIntegration:
             pass  # SHAP may not be available
         
         # Detect drift
-        drift_df = detect_drift(X_train, X_test, list(X_train.columns))
+        drift_df = train_holdout_distribution_check(X_train, X_test, list(X_train.columns))
         assert isinstance(drift_df, pd.DataFrame)
         
         # Analyze fairness

@@ -238,7 +238,7 @@ def build_summary(drift_df, fairness_data, lime_meta, shap_meta, model_metrics):
         "F1 Score": f1_score,
         "Drift": f"{drift_rate} ({drift_count}/{total_features} features)",
         "Cross-Type Performance Equity": fairness_flag,
-        "Demographic Parity": demographic_parity,
+        "Cross-product-type predicted-positive-rate gap": demographic_parity,
         "Explainability": explainability,
         "Timestamp": datetime.datetime.now(timezone.utc).isoformat()
     }
@@ -340,9 +340,9 @@ def main():
     <b>Test set accuracy, not the headline:</b> {summary['Test Set Accuracy']}<br/>
     Failures are rare, so a model that always says the machine survives is already accurate on most runs. Read the missed-failure rate before the accuracy.<br/>
     PR-AUC, Brier score, and expected calibration error are not in this evidence pack, so this report does not quote them.<br/>
-    <b>Data Drift:</b> {summary['Drift']}<br/>
+    <b>Train versus holdout differences:</b> {summary['Drift']}<br/>
     <b>Cross-Type Performance Equity:</b> {summary['Cross-Type Performance Equity']}<br/>
-    <b>Demographic Parity:</b> {summary['Demographic Parity']}<br/>
+    <b>Cross-product-type predicted-positive-rate gap:</b> {summary['Cross-product-type predicted-positive-rate gap']}<br/>
     <b>Explainability:</b> {summary['Explainability']}<br/>
     """, styles["BodyText"]))
     story.append(Spacer(1, 12))
@@ -460,8 +460,8 @@ def main():
             styles["BodyText"]
         ))
         story.append(Paragraph(
-            f"<b>Demographic Parity:</b> {fairness_data.get('demographic_parity', 0):.4f} "
-            f"(difference in positive prediction rates across types)",
+            f"<b>Cross-product-type predicted-positive-rate gap:</b> {fairness_data.get('demographic_parity', 0):.4f} "
+            f"(difference in predicted-failure rates across product types L, M, and H, not demographic groups)",
             styles["BodyText"]
         ))
         story.append(Paragraph(
@@ -507,43 +507,12 @@ def main():
             ))
             story.append(Spacer(1, 6))
             
-            # Root Cause Analysis: Data Scarcity
-            if fairness_data.get("by_type"):
-                type_h_data = fairness_data["by_type"].get("H", {})
-                type_l_data = fairness_data["by_type"].get("L", {})
-                
-                type_h_failures = int(type_h_data.get("sample_size", 0) * type_h_data.get("actual_failure_rate", 0))
-                type_l_failures = int(type_l_data.get("sample_size", 0) * type_l_data.get("actual_failure_rate", 0))
-                
-                story.append(Paragraph(
-                    "<b>📊 Root Cause Analysis: Data Scarcity</b>",
-                    styles["Heading4"]
-                ))
-                story.append(Paragraph(
-                    f"The FNR disparity is primarily caused by <b>data scarcity</b> for Type H machines:<br/>"
-                    f"• Type H failure samples: ~{type_h_failures} (only {type_h_data.get('actual_failure_rate', 0):.1%} of Type H machines)<br/>"
-                    f"• Type L failure samples: ~{type_l_failures} ({type_l_data.get('actual_failure_rate', 0):.1%} of Type L machines)<br/>"
-                    f"• Type H has <b>{type_l_failures/type_h_failures:.1f}x fewer failure examples</b> than Type L<br/><br/>"
-                    f"With only ~{type_h_failures} Type H failure samples in the evaluation split, "
-                    f"the model cannot learn reliable failure patterns for Type H machines. This is a "
-                    f"data limitation, not a license to reuse failure-mode labels or OSF labeling thresholds.",
-                    styles["BodyText"]
-                ))
-                story.append(Spacer(1, 6))
-                
-                # Recommendation
-                story.append(Paragraph(
-                    "<b>💡 Recommendation:</b> To improve Type H FNR, prioritize collecting more Type H failure data. "
-                    "Custom model weights and interaction features were tested but did not improve FNR due to the "
-                    "fundamental data scarcity. A minimum of 50-100 Type H failure samples would be needed for "
-                    "reliable pattern learning.",
-                    styles["BodyText"]
-                ))
-                story.append(Spacer(1, 6))
-            
-            # Warning message
             story.append(Paragraph(
-                f"<b>⚠️ Performance Equity Gap:</b> {fnr_info.get('warning', 'Significant FNR disparity detected.')}",
+                "L, M, and H are product subgroups, not demographic groups. "
+                "A difference in missed-failure rate is a performance gap. "
+                "A small failure count, especially for Type M and Type H in the stored snapshot, makes the rate unstable. "
+                "Scarcity is a hypothesis. This report does not treat it as the demonstrated cause, "
+                "and it does not set a minimum of 50–100 Type H failures. That figure was not derived from a power calculation.",
                 styles["BodyText"]
             ))
             story.append(Spacer(1, 12))
@@ -793,14 +762,20 @@ def main():
 
     # Compliance Notes Section
     story.append(Paragraph("<b>7. Compliance Notes</b>", styles["Heading3"]))
+    story.append(Paragraph(
+        "<b>Status of each statement.</b> Implemented means the repository runs it. "
+        "Not implemented means the sentence is not a control in this code.",
+        styles["BodyText"]
+    ))
+    story.append(Spacer(1, 6))
     story.append(Paragraph("""
-    • <b>Transparency:</b> All model predictions include LIME and SHAP explanations for interpretability.<br/>
-    • <b>Human Oversight:</b> Critical failure predictions require human approval before action.<br/>
-    • <b>Data Retention:</b> Training data and predictions retained for 15 years per regulatory requirements.<br/>
-    • <b>Bias Prevention:</b> Balanced dataset used, continuous cross-type performance equity monitoring across machine types.<br/>
-    • <b>Drift Monitoring:</b> Statistical tests (Kolmogorov-Smirnov) applied to detect distribution shifts.<br/>
-    • <b>Model Updates:</b> Model retrained quarterly or when drift exceeds threshold (>30% features).<br/>
-    • <b>Documentation:</b> Full model documentation, feature importance, and explanation methods available.<br/>
+    • <b>Implemented:</b> Grouped split by UDI, train-only encoder / imputer / scaler, and exclusion of identity and failure-mode columns.<br/>
+    • <b>Implemented, with a limit:</b> Kolmogorov-Smirnov comparison of the training split with the holdout, with a Holm adjustment across features. This is not plant telemetry and it does not retrain the model.<br/>
+    • <b>Optional and partial:</b> LIME and SHAP run only if those libraries are installed, and only for sample rows. They are not attached to every prediction.<br/>
+    • <b>Not implemented:</b> A gate that blocks a critical prediction until a person approves it.<br/>
+    • <b>Not implemented:</b> A 15-year retention mechanism. No such scheduler or archive exists in this repository.<br/>
+    • <b>Not implemented:</b> Quarterly retraining, or retraining when a drift rate passes 30 percent.<br/>
+    • <b>Illustrative:</b> Rows in the human-oversight log, when the file is an example rather than a record of real decisions.<br/>
     """, styles["BodyText"]))
 
     # End of report

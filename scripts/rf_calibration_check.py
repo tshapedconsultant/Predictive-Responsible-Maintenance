@@ -11,12 +11,15 @@ class weight. Scores are computed on the test rows only.
 
 from __future__ import annotations
 
+import hashlib
 import json
-import math
+import platform
+import subprocess
 import sys
 from pathlib import Path
 
 import numpy as np
+import sklearn
 from sklearn.ensemble import RandomForestClassifier
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -108,13 +111,47 @@ def reliability(p: np.ndarray, y: np.ndarray) -> list[dict]:
 
 def fit_forest(x_train, y_train, class_weight):
     model = RandomForestClassifier(
-        n_estimators=100,
-        max_depth=10,
-        random_state=42,
+        n_estimators=FOREST_CONFIG["n_estimators"],
+        max_depth=FOREST_CONFIG["max_depth"],
+        random_state=FOREST_CONFIG["random_state"],
+        criterion=FOREST_CONFIG["criterion"],
+        bootstrap=FOREST_CONFIG["bootstrap"],
         class_weight=class_weight,
     )
     model.fit(x_train, y_train)
     return model
+
+
+def bootstrap_metrics(p: np.ndarray, y: np.ndarray, draws: int = 400, seed: int = 42) -> dict:
+    """Percentile interval on the test rows. The fitted forest stays fixed."""
+    rng = np.random.default_rng(seed)
+    n = len(y)
+    briers, losses, intercepts, slopes = [], [], [], []
+    for _ in range(draws):
+        idx = rng.integers(0, n, n)
+        yb = y[idx]
+        if yb.min() == yb.max():
+            continue
+        pb = p[idx]
+        briers.append(brier(pb, yb))
+        losses.append(natural_log_loss(pb, yb))
+        intercept, slope = calibration_line(pb, yb)
+        intercepts.append(intercept)
+        slopes.append(slope)
+
+    def interval(values: list[float]) -> list[float]:
+        arr = np.asarray(values, dtype=float)
+        return [float(np.quantile(arr, 0.025)), float(np.quantile(arr, 0.975))]
+
+    return {
+        "draws": draws,
+        "seed": seed,
+        "model_held_fixed": True,
+        "brier_95": interval(briers),
+        "natural_log_loss_95": interval(losses),
+        "calibration_intercept_95": interval(intercepts),
+        "calibration_slope_95": interval(slopes),
+    }
 
 
 def pack_model(name: str, model, x_test, y_test) -> dict:
@@ -129,7 +166,37 @@ def pack_model(name: str, model, x_test, y_test) -> dict:
         "mean_predicted": float(p.mean()),
         "failure_fraction": float(y_test.mean()),
         "reliability": reliability(p, y_test),
+        "bootstrap_test_rows": bootstrap_metrics(p, y_test),
     }
+
+
+def file_sha256(path: Path) -> str:
+    digest = hashlib.sha256()
+    with path.open("rb") as handle:
+        for chunk in iter(lambda: handle.read(1 << 20), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def git_sha() -> str:
+    try:
+        return subprocess.check_output(
+            ["git", "rev-parse", "HEAD"],
+            cwd=ROOT,
+            text=True,
+            stderr=subprocess.DEVNULL,
+        ).strip()
+    except (OSError, subprocess.CalledProcessError):
+        return "unknown"
+
+
+FOREST_CONFIG = {
+    "n_estimators": 100,
+    "max_depth": 10,
+    "random_state": 42,
+    "criterion": "gini",
+    "bootstrap": True,
+}
 
 
 def write_markdown(report: dict) -> None:
@@ -160,6 +227,29 @@ def write_markdown(report: dict) -> None:
             f"{plain['calibration_intercept']:.3f} | {plain['calibration_slope']:.3f} | "
             f"{plain['mean_predicted']:.4f} | {plain['failure_fraction']:.4f} |"
         ),
+        "",
+        "The intervals below are a 400-draw bootstrap of the test rows. The fitted forest is held fixed. They are not a bootstrap of retraining.",
+        "",
+        (
+            f"Balanced Brier 95% interval: {balanced['bootstrap_test_rows']['brier_95'][0]:.4f} "
+            f"to {balanced['bootstrap_test_rows']['brier_95'][1]:.4f}. "
+            f"Slope: {balanced['bootstrap_test_rows']['calibration_slope_95'][0]:.3f} "
+            f"to {balanced['bootstrap_test_rows']['calibration_slope_95'][1]:.3f}."
+        ),
+        (
+            f"Unweighted Brier 95% interval: {plain['bootstrap_test_rows']['brier_95'][0]:.4f} "
+            f"to {plain['bootstrap_test_rows']['brier_95'][1]:.4f}. "
+            f"Slope: {plain['bootstrap_test_rows']['calibration_slope_95'][0]:.3f} "
+            f"to {plain['bootstrap_test_rows']['calibration_slope_95'][1]:.3f}."
+        ),
+        "",
+        (
+            f"Provenance: dataset SHA-256 `{report['provenance']['dataset_sha256']}`, "
+            f"git `{report['provenance']['git_sha']}`, "
+            f"Python {report['provenance']['python']}, "
+            f"scikit-learn {report['provenance']['scikit_learn']}."
+        ),
+        "The git value is the commit this script was run against. Saving this file takes a later commit.",
         "",
         "## Reliability, balanced forest",
         "",
@@ -232,7 +322,13 @@ def main() -> None:
             "random_state": SPLIT_RANDOM_STATE,
             "preprocessors_fit": "train_only",
         },
-        "forest": {"n_estimators": 100, "max_depth": 10, "random_state": 42},
+        "forest": FOREST_CONFIG,
+        "provenance": {
+            "dataset_sha256": file_sha256(ROOT / "dataset" / "ai4i2020.csv"),
+            "git_sha": git_sha(),
+            "python": platform.python_version(),
+            "scikit_learn": sklearn.__version__,
+        },
         "train_rows": int(len(y_train)),
         "test_rows": int(len(y_test)),
         "test_failures": int(y_test.sum()),

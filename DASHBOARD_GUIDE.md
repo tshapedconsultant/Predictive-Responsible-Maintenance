@@ -48,15 +48,15 @@ The dashboard will open automatically in your browser at `http://localhost:8501`
 - **Recall**: Percentage of actual positives correctly identified
 - **F1 Score**: Harmonic mean of precision and recall
 
-### 2. Data Drift Monitoring
-- **Drift Summary**: Number of features with detected drift
-- **Drift Rate**: Percentage of features showing drift
-- **Visualization**: Interactive bar chart showing p-values for each feature
-- **Status Indicators**: Color-coded drift status (green/yellow/red)
+### 2. Train versus holdout distributions
+- **What the page reads**: `artifacts/drift_report.csv`, a comparison of the training split with the holdout
+- **What it is not**: Live plant telemetry or longitudinal drift
+- **Visualization**: Bar chart of p-values
+- **Reload**: The checkbox waits 30 seconds, then reads the files again. The cache key includes each file's modification time
 
 ### 3. Fairness Analysis
 - **Bias Detection**: Overall bias status
-- **Demographic Parity**: Difference in prediction rates across types
+- **Cross-product-type predicted-positive-rate gap**: Difference in predicted-failure rates across product types L, M, and H
 - **Performance by Type**: Metrics comparison for L/M/H machine types
 - **FNR Analysis**: Critical false negative rate analysis
 - **Visualizations**: Bar charts comparing accuracy and FNR across types
@@ -74,7 +74,7 @@ The dashboard will open automatically in your browser at `http://localhost:8501`
 
 ### 6. Model Metadata
 - **Training Information**: Train/test sizes, dataset size, test accuracy (see `model_metrics.json`; do not reuse historical ~99% figures)
-- **Fairness Metrics**: Bias status, demographic parity, timestamp
+- **Fairness Metrics**: Bias status, cross-product-type predicted-positive-rate gap, timestamp
 
 ## Dashboard Sections
 

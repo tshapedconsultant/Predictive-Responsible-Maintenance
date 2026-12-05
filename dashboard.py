@@ -1,8 +1,8 @@
 """
 Monitoring Dashboard for Predictive Maintenance ML Pipeline
 ===========================================================
-A Streamlit-based dashboard for monitoring model performance, drift detection,
-fairness metrics, and system health.
+A Streamlit page that reads static files from artifacts/.
+It is not connected to live plant telemetry.
 
 Run with: streamlit run dashboard.py
 """
@@ -15,6 +15,7 @@ import plotly.graph_objects as go
 from pathlib import Path
 from datetime import datetime
 import sys
+import time
 
 # Set page config
 st.set_page_config(
@@ -59,29 +60,47 @@ st.markdown("""
 """, unsafe_allow_html=True)
 
 
-@st.cache_data
-def load_json(file_path):
-    """Load JSON file with caching"""
+def file_mtime(path: Path) -> float:
+    """Cache key. A newer file gets a new read."""
     try:
-        if file_path.exists():
-            with open(file_path, 'r') as f:
-                return json.load(f)
+        return path.stat().st_mtime if path.exists() else 0.0
+    except OSError:
+        return 0.0
+
+
+@st.cache_data
+def load_json(file_path_str: str, file_mtime: float):
+    """Load JSON. file_mtime is part of the cache key."""
+    path = Path(file_path_str)
+    try:
+        if path.exists():
+            with open(path, "r", encoding="utf-8") as handle:
+                return json.load(handle)
         return {}
     except Exception as e:
-        st.error(f"Error loading {file_path.name}: {e}")
+        st.error(f"Error loading {path.name}: {e}")
         return {}
 
 
 @st.cache_data
-def load_csv(file_path):
-    """Load CSV file with caching"""
+def load_csv(file_path_str: str, file_mtime: float):
+    """Load CSV. file_mtime is part of the cache key."""
+    path = Path(file_path_str)
     try:
-        if file_path.exists():
-            return pd.read_csv(file_path)
+        if path.exists():
+            return pd.read_csv(path)
         return pd.DataFrame()
     except Exception as e:
-        st.error(f"Error loading {file_path.name}: {e}")
+        st.error(f"Error loading {path.name}: {e}")
         return pd.DataFrame()
+
+
+def read_json(path: Path):
+    return load_json(str(path), file_mtime(path))
+
+
+def read_csv(path: Path):
+    return load_csv(str(path), file_mtime(path))
 
 
 def get_status_color(value, thresholds):
@@ -106,11 +125,14 @@ def main():
         st.header("📊 Dashboard Controls")
         st.markdown("---")
         
-        # Auto-refresh option
-        auto_refresh = st.checkbox("Auto-refresh (30s)", value=False)
-        if auto_refresh:
-            st.rerun()
-        
+        auto_refresh = st.checkbox("Reload artifact files every 30 seconds", value=False)
+        st.caption(
+            "This page reads static files in artifacts/. "
+            "It is not a live connection to plant telemetry. "
+            "A checked box waits 30 seconds, then reads the files again. "
+            "A file that changes is read again on the next pass, because the cache key includes its modification time."
+        )
+
         st.markdown("---")
         st.markdown("### 📁 Data Sources")
         st.info("Loading data from `artifacts/` directory")
@@ -132,11 +154,11 @@ def main():
         st.markdown(f"**Last Updated:** {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}")
     
     # Load data
-    model_metrics = load_json(ARTIFACTS / "model_metrics.json")
-    fairness_data = load_json(ARTIFACTS / "fairness_report.json")
-    drift_df = load_csv(ARTIFACTS / "drift_report.csv")
-    lime_meta = load_json(ARTIFACTS / "lime_meta.json")
-    shap_meta = load_json(ARTIFACTS / "shap_meta.json")
+    model_metrics = read_json(ARTIFACTS / "model_metrics.json")
+    fairness_data = read_json(ARTIFACTS / "fairness_report.json")
+    drift_df = read_csv(ARTIFACTS / "drift_report.csv")
+    lime_meta = read_json(ARTIFACTS / "lime_meta.json")
+    shap_meta = read_json(ARTIFACTS / "shap_meta.json")
     
     # Check if data is available
     if not model_metrics and not fairness_data:
@@ -199,7 +221,12 @@ def main():
     # ========================================================================
     # SECTION 2: DRIFT DETECTION
     # ========================================================================
-    st.header("🔍 Data Drift Monitoring")
+    st.header("Train versus holdout distributions")
+    st.caption(
+        "The file drift_report.csv compares the training split with the holdout split. "
+        "It is not longitudinal drift from plant telemetry. "
+        "A new report flags a feature only after a Holm adjustment across features."
+    )
     
     if not drift_df.empty and 'drift_detected' in drift_df.columns:
         # Drift summary
@@ -504,9 +531,12 @@ def main():
                     "Bias Detected": fairness_data.get('bias_detected', False),
                     "Metrics Scope": fairness_data.get('metrics_scope', 'test_only'),
                     "Overall Accuracy": f"{fairness_data.get('overall_accuracy', 0):.4f}",
-                    "Demographic Parity": f"{fairness_data.get('demographic_parity', 0):.4f}",
+                    "Cross-product-type predicted-positive-rate gap": f"{fairness_data.get('demographic_parity', 0):.4f}",
                     "Timestamp": fairness_data.get('timestamp', 'N/A')
                 })
+    if auto_refresh:
+        time.sleep(30)
+        st.rerun()
 
 
 if __name__ == "__main__":

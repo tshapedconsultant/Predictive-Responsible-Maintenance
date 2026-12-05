@@ -91,7 +91,7 @@ The pack records the model card, grouped-split protocol, leakage controls, `ai_a
 - Precision, Recall, F1 Score
 - Data drift status
 - Cross-type performance equity status
-- Demographic parity metric
+- Cross-product-type predicted-positive-rate gap
 - Explainability availability (LIME/SHAP)
 
 **Example Output** (numbers are illustrative of *shape*, not a claimed model score):
@@ -102,10 +102,10 @@ Fairness Accuracy (test set): <from artifacts/fairness_report.json>
 Precision: <from fairness_report.json>
 Recall: <from fairness_report.json>
 F1 Score: <from fairness_report.json>
-Data Drift: <from drift_report.csv>
+Train versus holdout differences: <from drift_report.csv>
 Cross-Type Performance Equity: see fairness_report.json
-Demographic Parity: <from fairness_report.json>
-Explainability: LIME + SHAP ✅
+Cross-product-type predicted-positive-rate gap: <from fairness_report.json>
+Explainability: LIME and SHAP only if installed, and only for sample rows
 ```
 
 Do not copy historical ~99.10% values; those mixed `OSF_risk` leakage, full-data preprocessing, and train+test fairness.
@@ -145,26 +145,26 @@ Do not copy historical ~99.10% values; those mixed `OSF_risk` leakage, full-data
 - ✅ Accountability
 - ✅ Robustness
 - ✅ Privacy
-- ✅ Human oversight
+- Human oversight is documented as a policy. This repository does not enforce an approval gate.
 
-### 4. Data Drift Monitoring
+### 4. Train versus holdout distributions
 
-**Purpose**: Monitor data distribution shifts over time
+**Purpose**: Compare the training split with the holdout split. This is not longitudinal monitoring and it does not see plant telemetry.
 
 **Contents**:
-- Number of monitored features
-- Features with detected drift
-- Drift detection summary table
-- Statistical test results (p-values)
+- Number of compared features
+- Features whose distributions differ after a Holm adjustment
+- Summary table
+- Raw and Holm-adjusted p-values
 
-**Drift Detection Method**:
-- **Test**: Kolmogorov-Smirnov (KS) test
-- **Significance Level**: p < 0.05 indicates drift
-- **Features Monitored**: All 10 model features
+**Method**:
+- **Test**: Kolmogorov-Smirnov (KS) test, train versus holdout
+- **Flag**: Holm-adjusted p-value below 0.05
+- **What it does not do**: It does not retrain the model, and it does not watch a live stream
 
 **Interpretation**:
-- **No Drift (p ≥ 0.05)**: Data distribution stable
-- **Drift Detected (p < 0.05)**: Distribution shift detected, model may need retraining
+- **No flag**: The two partitions are compatible after the multiple-comparison adjustment
+- **Flag**: The holdout distribution differs from training on that feature. That is a partition check, not a production-drift alarm
 
 ### 5. Cross-Type Performance Equity Assessment
 
@@ -173,7 +173,7 @@ Do not copy historical ~99.10% values; those mixed `OSF_risk` leakage, full-data
 **Contents**:
 - Overall model performance (held-out test set; `metrics_scope=test_only`)
 - Bias detection status
-- Demographic parity metric
+- Cross-product-type predicted-positive-rate gap
 - Performance metrics by machine type:
   - Accuracy
   - Precision
@@ -189,7 +189,7 @@ Do not copy historical ~99.10% values; those mixed `OSF_risk` leakage, full-data
 
 **Key Metrics**:
 
-**Demographic Parity**: Difference in positive prediction rates across types
+**Cross-product-type predicted-positive-rate gap**: Difference in predicted-failure rates across product types L, M, and H. These are not demographic groups.
 - **0.0**: Perfect parity (ideal)
 - **< 0.05**: Good parity
 - **> 0.10**: Significant disparity (requires attention)
@@ -268,20 +268,20 @@ timestamp,action,reason,model_prediction,human_decision
 2024-01-15 10:30:00,OVERRIDE,High confidence false positive,FAILURE,NO_FAILURE
 ```
 
-**Note**: If no logs exist, the report will indicate this is normal (no interventions occurred).
+**Note**: A file of example rows is an illustration. It is not evidence that a person approved a real prediction. If no logs exist, that means no decisions were recorded, not that approval was enforced.
 
 ### 9. Compliance Notes
 
 **Purpose**: Document compliance measures and policies
 
 **Contents**:
-- **Transparency**: Model explanations available
-- **Human Oversight**: Critical predictions require approval
-- **Data Retention**: 15-year retention policy
-- **Bias Prevention**: Balanced dataset and continuous monitoring
-- **Drift Monitoring**: Statistical tests applied
-- **Model Updates**: Quarterly retraining or when drift exceeds threshold
-- **Documentation**: Full model documentation available
+- **Implemented**: Grouped split, train-only preprocessing, and exclusion of identity and failure-mode columns
+- **Implemented, with a limit**: Kolmogorov-Smirnov comparison of training with holdout, Holm-adjusted. Not plant telemetry, and it does not retrain the model
+- **Optional and partial**: LIME and SHAP, only if installed and only for sample rows
+- **Not implemented**: A gate that blocks a critical prediction until a person approves it
+- **Not implemented**: A 15-year retention mechanism
+- **Not implemented**: Quarterly retraining, or retraining when a drift rate passes 30 percent
+- **Illustrative**: Example rows in a human-oversight log
 
 ## Compliance Standards
 

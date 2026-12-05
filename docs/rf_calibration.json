@@ -11,7 +11,15 @@
   "forest": {
     "n_estimators": 100,
     "max_depth": 10,
-    "random_state": 42
+    "random_state": 42,
+    "criterion": "gini",
+    "bootstrap": true
+  },
+  "provenance": {
+    "dataset_sha256": "dc6630cd9b1f0f853922fad78a1b6436570d3f1ec863f1dd5c4340ac56bc8a8e",
+    "git_sha": "e69e74d402742869b5961fcc8625ae19fdaa36f8",
+    "python": "3.12.10",
+    "scikit_learn": "1.9.0"
   },
   "train_rows": 8000,
   "test_rows": 2000,
@@ -95,7 +103,28 @@
         "mean_predicted": 0.9587556407411663,
         "failure_fraction": 1.0
       }
-    ]
+    ],
+    "bootstrap_test_rows": {
+      "draws": 400,
+      "seed": 42,
+      "model_held_fixed": true,
+      "brier_95": [
+        0.012568547069077604,
+        0.0182317484198219
+      ],
+      "natural_log_loss_95": [
+        0.05113377797652067,
+        0.0680912966541529
+      ],
+      "calibration_intercept_95": [
+        -2.022572725887587,
+        -1.0271500411218408
+      ],
+      "calibration_slope_95": [
+        1.2082583708288155,
+        2.1388239257159816
+      ]
+    }
   },
   "unweighted": {
     "name": "unweighted",
@@ -176,7 +205,28 @@
         "mean_predicted": 0.9554153762327943,
         "failure_fraction": 1.0
       }
-    ]
+    ],
+    "bootstrap_test_rows": {
+      "draws": 400,
+      "seed": 42,
+      "model_held_fixed": true,
+      "brier_95": [
+        0.00468472877712626,
+        0.010615348312120621
+      ],
+      "natural_log_loss_95": [
+        0.023021424794241994,
+        0.04735472320162021
+      ],
+      "calibration_intercept_95": [
+        -0.2651318113236238,
+        0.559709921733425
+      ],
+      "calibration_slope_95": [
+        0.9779808934401801,
+        1.4249219441422365
+      ]
+    }
   },
   "score_note": "natural_log_loss is in nats. It is not the log10 likelihood of the logistic study."
 }

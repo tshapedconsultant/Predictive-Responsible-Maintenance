@@ -15,7 +15,13 @@ Brier score is the mean squared error of the predicted probability. Lower is bet
 | Balanced, pipeline default | 0.0153 | 0.0588 | -1.380 | 1.503 | 0.0603 | 0.0305 |
 | Unweighted | 0.0074 | 0.0341 | 0.124 | 1.133 | 0.0314 | 0.0305 |
 
-On this test split the balanced forest's average predicted probability is 0.0603, against a failure fraction of 0.0305. In the middle bins its predicted probability sits above the fraction of runs that failed. The unweighted forest's average is 0.0314, next to that same failure fraction, and its Brier score is lower (0.0074 against 0.0153). That is a calibration difference on this forest and this split. It is not the logistic-regression result, and the two score scales are not the same.
+The intervals below are a 400-draw bootstrap of the test rows. The fitted forest is held fixed. They are not a bootstrap of retraining.
+
+Balanced Brier 95% interval: 0.0126 to 0.0182. Slope: 1.208 to 2.139.
+Unweighted Brier 95% interval: 0.0047 to 0.0106. Slope: 0.978 to 1.425.
+
+Provenance: dataset SHA-256 `dc6630cd9b1f0f853922fad78a1b6436570d3f1ec863f1dd5c4340ac56bc8a8e`, git `e69e74d402742869b5961fcc8625ae19fdaa36f8`, Python 3.12.10, scikit-learn 1.9.0.
+The git value is the commit this script was run against. Saving this file takes a later commit.
 
 ## Reliability, balanced forest
 

@@ -1,17 +1,16 @@
-pandas>=1.5.0
-numpy>=1.23.0
-scikit-learn>=1.2.0
-scipy>=1.9.0
+pandas==2.3.3
+numpy==2.5.2
+scikit-learn==1.9.0
+scipy==1.18.1
+shap==0.52.0
+matplotlib==3.11.1
+reportlab==5.0.1
+streamlit==1.62.0
+plotly==7.0.0
+pytest==8.4.2
+
+# Not installed in the environment that pinned the lines above.
+# Left as a lower bound so a fresh install can still add them.
 lime>=0.2.0
-shap>=0.42.0
-matplotlib>=3.5.0
-reportlab>=3.6.0
 graphviz>=0.20.0
-
-# Dashboard dependencies
-streamlit>=1.28.0
-plotly>=5.17.0
-
-# Testing dependencies (optional, for running tests)
-pytest>=7.0.0
 pytest-cov>=4.0.0
