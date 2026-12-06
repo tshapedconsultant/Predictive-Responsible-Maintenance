@@ -1,0 +1,12 @@
+---
+description: Guardrails for Predictive Responsible Maintenance. Read AGENTS.md before editing.
+alwaysApply: true
+---
+
+# Project guardrails
+
+Read `AGENTS.md` before changing this repository. It is the source of architecture, commands, and limits.
+
+The Random Forest experiment and the logistic-regression experiment do not share a leaderboard. Do not recompute or rewrite historical metrics, evidence-pack hashes, or split membership without a stated methodological reason.
+
+Before accepting a change: inspect the code and tests, do not invent APIs, keep secrets out of the repo, add a regression test when fixing a defect, and run `python -m pytest tests/ -q --tb=short`. Do not delete leakage tests or describe this repo as a plant control system.

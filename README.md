@@ -827,6 +827,16 @@ Predictive-Responsible-Maintenance/
 - **Testing**: See [Testing](#-testing), [Evidence pack](#evidence-pack), [No-leakage protocol](#no-leakage-protocol)
 - **Security**: See [SECURITY.md](SECURITY.md)
 
+## AI-assisted development
+
+`AGENTS.md` and `.cursor/rules/00-project-guardrails.mdc` tell an agent what not to change: the two experiments stay separate, leakage tests stay, and historical metrics are not recomputed for presentation.
+
+What an evaluator can check:
+
+- `.github/workflows/ci.yml` runs `pytest` on Python 3.11 and 3.12, then writes an evidence pack and checks its SHA-256. The workflow does not train the forest and does not use API keys.
+- `tests/test_no_leakage.py` and `tests/test_export_evidence_pack.py` are the locks for split membership and the pack.
+- Review of a change is the GitHub pull request. This repository does not record a percentage of AI-authored lines.
+
 ## 📝 License
 
 Copyright © 2024–2026 **Andrés Lage** ([tshapedconsultant](https://github.com/tshapedconsultant)). Licensed under the **GNU General Public License v3.0 (GPL-3.0)** - see the [LICENSE](LICENSE) file for details. Unlike MIT, GPL-3.0 requires derivative works to be distributed under the same license with source available.
