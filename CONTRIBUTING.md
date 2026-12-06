@@ -32,4 +32,4 @@ Thanks for helping keep this pipeline honest. The interesting invariant here is 
 
 ## License
 
-Contributions are under **GPL-3.0**, same as the repository.
+Contributions are under **Apache-2.0**, same as the repository.
