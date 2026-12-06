@@ -62,6 +62,8 @@ compliance_report.pdf
 htmlcov/
 .coverage
 .coverage.*
+coverage.json
+coverage.xml
 coverage.xml
 *.cover
 .hypothesis/

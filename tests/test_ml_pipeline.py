@@ -242,6 +242,9 @@ class TestSubgroupRates:
         low, high = wilson_interval(1, 6)
         assert 0.0 <= low < high <= 1.0
 
+    def test_wilson_interval_is_undefined_without_trials(self):
+        assert wilson_interval(0, 0) is None
+
     def test_a_zero_missed_failure_rate_does_not_become_infinity(self):
         assert finite_fnr_ratio(0.0, 0.25) is None
         assert finite_fnr_ratio(0.0, 0.0) is None

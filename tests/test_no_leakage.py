@@ -95,6 +95,32 @@ class TestGroupedSplit:
         assert len(X_train) == len(y_train) == len(df_train)
         assert len(X_test) == len(y_test) == len(df_test)
 
+    def test_empty_dataset_is_rejected(self):
+        empty = pd.DataFrame({"Type": []})
+        with pytest.raises(ValueError, match="Empty dataset"):
+            grouped_train_test_split(empty, np.array([]), np.array([]))
+
+    def test_group_length_must_match_rows(self):
+        frame = pd.DataFrame({"Type": ["L", "M"]})
+        with pytest.raises(ValueError, match="groups length"):
+            grouped_train_test_split(frame, np.array([0, 1]), np.array([1]))
+
+    def test_overlap_across_the_split_is_rejected(self, monkeypatch):
+        frame = pd.DataFrame({"Type": ["L", "M", "H", "L"]})
+        labels = np.array([0, 1, 0, 1])
+        groups = np.array([1, 1, 2, 2])
+
+        class _LeakingSplit:
+            def __init__(self, **kwargs):
+                pass
+
+            def split(self, features, target, group_ids):
+                yield np.array([0, 1]), np.array([1, 2])
+
+        monkeypatch.setattr("ml_pipeline.GroupShuffleSplit", _LeakingSplit)
+        with pytest.raises(RuntimeError, match="leaked"):
+            grouped_train_test_split(frame, labels, groups)
+
     def test_entire_group_stays_on_one_side(self):
         X = pd.DataFrame({
             "Type": ["L"] * 8,
