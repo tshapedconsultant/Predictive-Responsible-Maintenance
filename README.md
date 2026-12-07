@@ -835,7 +835,7 @@ What an evaluator can check:
 
 - `.github/workflows/ci.yml` runs `pytest` on Python 3.11 and 3.12, then writes an evidence pack and checks its SHA-256. The workflow does not train the forest and does not use API keys.
 - `tests/test_no_leakage.py` and `tests/test_export_evidence_pack.py` are the locks for split membership and the pack.
-- Review of a change is the GitHub pull request. This repository does not record a percentage of AI-authored lines.
+- The commits that added this section were pushed directly to the default branch. GitHub does not associate them with a pull request, so they are not pull-request review evidence. Later changes should go through a pull request so the approval, the tests, and the review stay on the record. This repository does not record a percentage of AI-authored lines.
 
 ## 📝 License
 
