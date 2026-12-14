@@ -260,7 +260,7 @@ Modify `make_compliance_report.py` to:
 
 **Characteristics:**
 - **Size**: 10,000 samples
-- **Features**: 14 original features + 4 engineered features
+- **Columns**: 14 original columns in the UCI file. The model uses 9 inputs: Type, 5 sensor readings, and 3 engineered features (`Temp_diff`, `Power`, `Tool_wear_Torque`). `OSF_risk` was removed because it leaked the OSF label.
 - **Target**: Binary classification (Machine failure: 0/1)
 - **Machine Types**: L (Low quality), M (Medium), H (High quality)
 - **Failure Modes**: TWF, HDF, PWF, OSF, RNF
@@ -280,7 +280,7 @@ Modify `make_compliance_report.py` to:
 - **Max Depth**: 10 (prevents overfitting)
 - **Class Weight**: Balanced (handles class imbalance)
 
-**Acto 2.** Balanced class weights are a methodological risk for any score that is later read as a probability. A separate logistic-regression study, with its own 6,000 / 2,000 / 2,000 split, found that those weights improved recall at a 0.50 cutoff and destroyed calibration. That study does not measure this Random Forest, and its scores are not comparable with this repository's 8,000 / 2,000 split. The logistic page is [When can a failure probability stop the line?](https://pai.stanford.edu/showcase). A calibration check of this forest, balanced against unweighted, on this repository's split only, is [docs/RF_CALIBRATION.md](docs/RF_CALIBRATION.md).
+**Calibration note.** Balanced class weights are a methodological risk for any score that is later read as a probability. A separate logistic-regression study, with its own 6,000 / 2,000 / 2,000 split, found that those weights improved recall at a 0.50 cutoff and destroyed calibration. That study does not measure this Random Forest, and its scores are not comparable with this repository's 8,000 / 2,000 split. The logistic page is [When can a failure probability stop the line?](https://pai.stanford.edu/showcase). A calibration check of this forest, balanced against unweighted, on this repository's split only, is [docs/RF_CALIBRATION.md](docs/RF_CALIBRATION.md).
 
 - **Random State**: 42 (reproducibility)
 
@@ -381,7 +381,7 @@ The generated `compliance_report.pdf` includes:
 
 5. **Cross-Type Performance Equity Assessment**
    - Performance metrics by machine type (L/M/H)
-   - Bias detection results
+   - `subgroup_performance_alert`: a heuristic on product types L, M, and H, not a bias test
    - Cross-product-type predicted-positive-rate gap (L, M, and H are product types)
    - False Negative Rate (FNR) analysis
    - Root cause analysis for disparities
