@@ -2,7 +2,7 @@
 
 ## Overview
 
-The compliance reporting system generates a local PDF for the Random Forest in this repository. The logistic study on the Stanford Probability for AI (PAI) showcase is a different experiment and is not a section of this PDF. This document describes the report process, the report structure, and the customization options.
+The compliance reporting system generates a local PDF for the Random Forest in this repository. The logistic study for the Stanford course Probability for AI is a different experiment and is not a section of this PDF. Its showcase URL is `[link pending]`. This document describes the report process, the report structure, and the customization options.
 
 ## Table of Contents
 

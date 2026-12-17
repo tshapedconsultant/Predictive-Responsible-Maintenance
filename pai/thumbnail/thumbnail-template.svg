@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="720" viewBox="0 0 1280 720">
+  <title>Stop the line? A calibrated failure probability</title>
+  <rect width="1280" height="720" fill="#1c1915"/>
+  <text x="88" y="230" fill="#f4f1ea" font-family="system-ui, sans-serif" font-size="84" font-weight="800">Stop the line?</text>
+  <text x="88" y="300" fill="#f0c36a" font-family="system-ui, sans-serif" font-size="34">Only if the failure probability is calibrated</text>
+  <rect x="88" y="380" width="28" height="140" fill="#0b3a66"/>
+  <rect x="128" y="470" width="28" height="50" fill="#f4f1ea"/>
+  <text x="88" y="560" fill="#f4f1ea" font-family="system-ui, sans-serif" font-size="24">Overconfident</text>
+  <rect x="360" y="480" width="28" height="40" fill="#0b3a66"/>
+  <rect x="400" y="480" width="28" height="40" fill="#f4f1ea"/>
+  <text x="360" y="560" fill="#f4f1ea" font-family="system-ui, sans-serif" font-size="24">Calibrated</text>
+  <text x="88" y="640" fill="#c8bfb2" font-family="system-ui, sans-serif" font-size="24">Logistic regression · AI4I 2020</text>
+</svg>

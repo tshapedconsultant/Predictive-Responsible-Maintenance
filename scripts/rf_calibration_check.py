@@ -315,7 +315,7 @@ def write_markdown(report: dict) -> None:
         "",
         "This check measures the Random Forest in `ml_pipeline.py`. It does not measure the logistic-regression study, and it is not a contest against that study.",
         "",
-        "The logistic study is the Stanford Probability for AI (PAI) page [When can a failure probability stop the line?](https://pai.stanford.edu/showcase). It fits two logistic models on 6,000 training runs, 2,000 validation runs, and 2,000 locked-test runs. Its weights are 15.08 on failures and 0.52 on survivals, and its score is log10 likelihood. The decision and the counts live in the README section \"Probability for AI (PAI)\". This forest uses `GroupShuffleSplit` by UDI, test size 0.2, random state 42: the same helper as the pipeline. Preprocessing is fit on the training rows only. Failure-mode flags, UDI, Product ID, and `OSF_risk` are not features.",
+        "The logistic study is for the Stanford course [Probability for AI](https://pai.stanford.edu/). Its showcase URL is `[link pending]`. It fits two logistic models on 6,000 training runs, 2,000 validation runs, and 2,000 locked-test runs. Its weights are 15.08 on failures and 0.52 on survivals, and its score is log10 likelihood. The decision and the counts live in the README section \"Probability for AI (PAI)\". This forest uses `GroupShuffleSplit` by UDI, test size 0.2, random state 42: the same helper as the pipeline. Preprocessing is fit on the training rows only. Failure-mode flags, UDI, Product ID, and `OSF_risk` are not features.",
         "",
         f"Training rows: {report['train_rows']}. Test rows: {report['test_rows']}. Test failures: {report['test_failures']}.",
         "",

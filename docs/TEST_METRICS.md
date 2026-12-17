@@ -6,7 +6,7 @@ Those JSON files do not store a git SHA or a hash of the model file. This page i
 
 L, M, and H are product subgroups, not demographic groups. The rates below are missed failures within each product type.
 
-This snapshot is the forest on the grouped 8,000 / 2,000 split. The logistic study on the Stanford Probability for AI (PAI) showcase, [When can a failure probability stop the line?](https://pai.stanford.edu/showcase), uses 6,000 / 2,000 / 2,000, four inputs, and log10 likelihood. Its counts are in the README section "Probability for AI (PAI)". A later calibration check of this forest, on the 8,000 / 2,000 split only, is in [RF_CALIBRATION.md](RF_CALIBRATION.md).
+This snapshot is the forest on the grouped 8,000 / 2,000 split. The logistic study for the Stanford course [Probability for AI](https://pai.stanford.edu/) uses 6,000 / 2,000 / 2,000, four inputs, and log10 likelihood. Its showcase URL is `[link pending]`. Its counts are in the README section "Probability for AI (PAI)". A later calibration check of this forest, on the 8,000 / 2,000 split only, is in [RF_CALIBRATION.md](RF_CALIBRATION.md).
 
 ## What to read first
 

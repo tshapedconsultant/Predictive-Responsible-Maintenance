@@ -1,0 +1,10 @@
+{
+  "file": "data/locked_test.csv",
+  "udi_groups": 2000,
+  "rows": 2000,
+  "sha256": "981c885b392f593074cb89075112423f1f5ed3e982b8ae65cc2fa5f27c0eecdb",
+  "seed": 42,
+  "opened": true,
+  "scored": true,
+  "note": "Opened once. Parameters were not refit. Hash matched the seal."
+}

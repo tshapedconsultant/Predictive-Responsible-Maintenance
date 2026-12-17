@@ -6,7 +6,7 @@ From leakage-safe prediction to a decision about intervention.
 
 An end-to-end machine learning project on how data leakage, class weights, probability miscalibration, and small failure counts can undermine an industrial decision.
 
-Two complementary experiments sit side by side. They are not one leaderboard. The Random Forest uses this repository's grouped split, about 8,000 training runs and 2,000 test runs, with explainability, monitoring, and an evidence pack. The logistic regression is a separate study on the Stanford Probability for AI (PAI) showcase, [When can a failure probability stop the line?](https://pai.stanford.edu/showcase). It uses a 6,000 / 2,000 / 2,000 split and asks when a failure probability should stop a line and when it should go to a person. Its counts stay in the PAI section below.
+Two complementary experiments sit side by side. They are not one leaderboard. The Random Forest uses this repository's grouped split, about 8,000 training runs and 2,000 test runs, with explainability, monitoring, and an evidence pack. The logistic regression is a separate study written for Stanford's course [Probability for AI](https://pai.stanford.edu/). Stanford showcase for this study: `[link pending]`. It uses a 6,000 / 2,000 / 2,000 split and asks when a failure probability should stop a line and when it should go to a person. Its counts stay in the PAI section below.
 
 [![CI](https://github.com/tshapedconsultant/Predictive-Responsible-Maintenance/actions/workflows/ci.yml/badge.svg)](https://github.com/tshapedconsultant/Predictive-Responsible-Maintenance/actions/workflows/ci.yml)
 [![Python 3.11+](https://img.shields.io/badge/python-3.11%2B-3776AB?logo=python&logoColor=white)](https://www.python.org/)
@@ -51,7 +51,11 @@ The pipeline is designed with Responsible AI principles in mind: transparency, f
 
 ## Probability for AI (PAI)
 
-[Probability for AI](https://pai.stanford.edu/) (PAI) is Stanford's course. The companion study is [When can a failure probability stop the line?](https://pai.stanford.edu/showcase).
+[Probability for AI](https://pai.stanford.edu/) (PAI) is Stanford University's course. This logistic study was written for that course.
+
+Stanford showcase for this study: `[link pending]`.
+
+The page is in [`pai/app/`](pai/app/). The scripts are in [`pai/scripts/`](pai/scripts/): `fit_model.py` fits and seals the split, `open_locked_test.py` opened the locked test once, `power_square_validation.py` scores validation only, and `test_seal.py` checks that a second open is refused. Do not run `fit_model.py` or `open_locked_test.py` again. The locked test is already sealed and scored, and those scripts refuse a second pass. `power_square_validation.py` does not read the locked test.
 
 The question is when a failure probability should stop a line on its own, and when it should go to a person. Each run fails or survives. Two logistic models estimate the failure probability as a logistic function of a weighted sum. The inputs are three stress features, standardized in training standard-deviation units, plus machine type:
 
@@ -139,7 +143,7 @@ Parameters are log-odds. Stress coefficients are per training standard deviation
 | Type L versus Type H | 0.6138 | 0.8037 |
 | Type M versus Type H | 0.2167 | 0.3947 |
 
-Source: UCI AI4I 2020 Predictive Maintenance Dataset, CC BY 4.0, UCI Machine Learning Repository. The showcase page also has the slider and the hypothetical run. Those controls use the frozen parameters above. They do not refit the models, and they do not operate equipment.
+Source: UCI AI4I 2020 Predictive Maintenance Dataset, CC BY 4.0, UCI Machine Learning Repository. Course: [Probability for AI](https://pai.stanford.edu/), Stanford University. Stanford showcase for this study: `[link pending]`. The page also has the slider and the hypothetical run. Those controls use the frozen parameters above. They do not refit the models, and they do not operate equipment.
 
 ## ✨ Features
 
@@ -303,6 +307,17 @@ Predictive-Responsible-Maintenance/
 │   ├── start_dashboard.bat     # Windows launcher, port 8502
 │   ├── run_dashboard.bat       # Windows launcher, Streamlit default port 8501
 │   └── __init__.py
+│
+├── pai/                        # Logistic study. Not this forest's leaderboard
+│   ├── app/                    # Page. Its counts stay in the PAI section
+│   ├── scripts/
+│   │   ├── fit_model.py        # Fit and seal. Do not run again
+│   │   ├── open_locked_test.py # Opened the locked test once. Do not run again
+│   │   ├── power_square_validation.py # Train fit, validation score only
+│   │   └── test_seal.py        # Refusal check on a temporary seal
+│   ├── data/                   # Sealed split and the saved scores
+│   ├── raw_data/ai4i2020.csv
+│   └── README.md
 │
 ├── dataset/
 │   └── ai4i2020.csv
@@ -932,7 +947,7 @@ Copyright © 2024–2026 **Andrés Lage** ([tshapedconsultant](https://github.co
 
 - **Dataset**: AI4I 2020 Predictive Maintenance Dataset (Kaggle)
 - **Libraries**: scikit-learn, LIME, SHAP, ReportLab
-- **Probability for AI (PAI)**: [When can a failure probability stop the line?](https://pai.stanford.edu/showcase). The logistic decision is summarized above. Its counts are separate from this forest
+- **Probability for AI (PAI)**: Stanford University course, [pai.stanford.edu](https://pai.stanford.edu/). Showcase page for this study: `[link pending]`. The logistic decision is summarized above. Its counts are separate from this forest
 - **Inspiration**: Responsible AI practices and the questions that course asks about a probability
 
 ## 📞 Contact & Support

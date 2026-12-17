@@ -7,7 +7,7 @@ This file is the source of truth for agents. `.cursor/rules/00-project-guardrail
 Two experiments share this repository. They are not one leaderboard.
 
 - Random Forest: grouped split in this repo, about 8,000 training runs and 2,000 test runs, with explainability, monitoring, and an evidence pack. Entry points: `run_pipeline.py`, `ml_pipeline.py`.
-- Logistic regression: the Stanford Probability for AI (PAI) showcase page [When can a failure probability stop the line?](https://pai.stanford.edu/showcase). Its split is 6,000 / 2,000 / 2,000. It has four inputs, weights 15.08 and 0.52, and a log10 likelihood. The decision is that neither model should stop a line automatically at 0.50. State that study's counts only in the README section "Probability for AI (PAI)". Do not add them to the forest metric tables or to `docs/RF_CALIBRATION.md`.
+- Logistic regression: a study for the Stanford course [Probability for AI](https://pai.stanford.edu/). The showcase URL for this study is not published yet (`[link pending]` in the README). Its split is 6,000 / 2,000 / 2,000. It has four inputs, weights 15.08 and 0.52, and a log10 likelihood. The decision is that neither model should stop a line automatically at 0.50. State that study's counts only in the README section "Probability for AI (PAI)". Do not add them to the forest metric tables or to `docs/RF_CALIBRATION.md`.
 
 The dataset is AI4I 2020. Leakage guards live in `tests/test_no_leakage.py`. The evidence pack (`scripts/export_evidence_pack.py`) records repository controls, the split protocol, and the git SHA. CI does not train the forest. `artifacts/` is gitignored, so a GitHub-hosted pack usually has no test scores embedded.
 
@@ -23,6 +23,11 @@ This is a research and evidence project, not a plant control system.
 | `make_compliance_report.py` | Compliance report export. |
 | `scripts/export_evidence_pack.py` | `evidence-pack.json` and `evidence-pack.sha256`. |
 | `scripts/rf_calibration_check.py` | Calibration check for this forest only. |
+| `pai/` | Logistic study. Page, scripts, and sealed split. |
+| `pai/scripts/fit_model.py` | Fit and seal. Do not run it again. |
+| `pai/scripts/open_locked_test.py` | Opened the locked test once. Do not run it again. |
+| `pai/scripts/power_square_validation.py` | Squared-power check on validation only. It does not read the locked test. |
+| `pai/scripts/test_seal.py` | Checks that a second open is refused, on a temporary seal. |
 | `docs/TEST_METRICS.md` | Stored test snapshot. CI does not regenerate it. |
 | `docs/RF_CALIBRATION.md` | Forest calibration on the 8,000 / 2,000 split. |
 | `tests/` | pytest, including leakage, evidence-pack, and calibration-helper tests. |
