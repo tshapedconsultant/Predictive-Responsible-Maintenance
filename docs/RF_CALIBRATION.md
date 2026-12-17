@@ -2,7 +2,7 @@
 
 This check measures the Random Forest in `ml_pipeline.py`. It does not measure the logistic-regression study, and it is not a contest against that study.
 
-The logistic study uses 6,000 training runs, 2,000 validation runs, and 2,000 locked-test runs. This forest uses `GroupShuffleSplit` by UDI, test size 0.2, random state 42: the same helper as the pipeline. Preprocessing is fit on the training rows only. Failure-mode flags, UDI, Product ID, and `OSF_risk` are not features.
+The logistic study is the Stanford Probability for AI (PAI) page [When can a failure probability stop the line?](https://pai.stanford.edu/showcase). It fits two logistic models on 6,000 training runs, 2,000 validation runs, and 2,000 locked-test runs. Its weights are 15.08 on failures and 0.52 on survivals, and its score is log10 likelihood. The decision and the counts live in the README section "Probability for AI (PAI)". This forest uses `GroupShuffleSplit` by UDI, test size 0.2, random state 42: the same helper as the pipeline. Preprocessing is fit on the training rows only. Failure-mode flags, UDI, Product ID, and `OSF_risk` are not features.
 
 Training rows: 8000. Test rows: 2000. Test failures: 61.
 
@@ -24,7 +24,7 @@ Paired difference, balanced minus unweighted, on the same resampled rows. Lower 
 A lower probability score is not, by itself, the better maintenance decision. That choice needs a cost and safety function.
 
 Provenance: dataset SHA-256 `dc6630cd9b1f0f853922fad78a1b6436570d3f1ec863f1dd5c4340ac56bc8a8e`, script SHA-256 `59293ad4f40508b44c0fc54f50b617d1bf7bec1d5431732d67e03008c7ab2fc9`, git `f03c79fde2dc757cff6cb66a4bf5b4432f173bad`, worktree clean, Python 3.12.10, scikit-learn 1.9.0.
-git_sha is HEAD when the script ran. worktree says whether other files were uncommitted, ignoring these two output files. script_sha256 is the hash of the script bytes that produced the numbers. Compare that hash with the script, because a dirty tree means HEAD alone is not the implementation.
+git_sha is HEAD when the script ran. worktree says whether other files were uncommitted, ignoring these two output files. script_sha256 is the hash of the script bytes that produced the numbers. Compare that hash with the script, because a dirty tree means HEAD alone is not the implementation. The PAI name in the second paragraph was added after that fit. The tables were not refit for that sentence.
 
 ## Reliability, balanced forest
 

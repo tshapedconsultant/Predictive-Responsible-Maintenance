@@ -28,7 +28,7 @@ python run_pipeline.py
 This generates:
 - `model_metrics.json` - Model performance metrics
 - `fairness_report.json` - Fairness analysis results
-- `drift_report.csv` - Drift detection results
+- `drift_report.csv` - Train-versus-holdout comparison. The filename is historical
 - `lime_meta.json` - LIME explanations
 - `shap_meta.json` - SHAP explanations
 
@@ -54,7 +54,7 @@ The dashboard will open automatically in your browser at `http://localhost:8501`
 - **Visualization**: Bar chart of p-values
 - **Reload**: The checkbox waits 30 seconds, then reads the files again. The cache key includes each file's modification time
 
-### 3. Fairness Analysis
+### 3. Performance by product type
 - **Subgroup performance alert**: A heuristic flag, not a bias test
 - **Cross-product-type predicted-positive-rate gap**: Difference in predicted-failure rates across product types L, M, and H
 - **Performance by Type**: Metrics comparison for L/M/H machine types
@@ -174,32 +174,15 @@ st.markdown("""
 4. **Read the product-type alert as a heuristic**: It is not a bias finding. Missed-failure rates for types with few failures need the Wilson interval
 5. **Export Reports**: Use dashboard insights to supplement compliance reports
 
-## Integration with CI/CD
+## What CI does
 
-The dashboard can be integrated into CI/CD pipelines:
+GitHub Actions runs pytest and then writes the evidence pack. It does not start Streamlit, and it does not train the forest. The dashboard is a local page at `http://localhost:8501` (or port 8502 from `scripts\start_dashboard.bat`).
 
-```yaml
-# Example GitHub Actions workflow
-- name: Launch Dashboard
-  run: |
-    streamlit run dashboard.py --server.headless true
-```
+## What this page leaves alone
 
-For production deployments, consider:
-- Using Streamlit Cloud
-- Docker containerization
-- Reverse proxy setup
-- Authentication/authorization
-
-## Next Steps
-
-- Add prediction logging to track model predictions over time
-- Implement alerting for drift or performance degradation
-- Create historical performance tracking
-- Add model comparison capabilities
-- Integrate with model registry
+It reads files that are already in `artifacts/`. It does not alert on plant drift, it does not log predictions, and it does not compare this forest with the PAI logistic study.
 
 ---
 
-**Last Updated**: 2024
+**Last Updated**: 2026
 

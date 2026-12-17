@@ -6,7 +6,7 @@ From leakage-safe prediction to a decision about intervention.
 
 An end-to-end machine learning project on how data leakage, class weights, probability miscalibration, and small failure counts can undermine an industrial decision.
 
-Two complementary experiments sit side by side. They are not one leaderboard. The Random Forest uses this repository's grouped split, about 8,000 training runs and 2,000 test runs, with explainability, monitoring, and an evidence pack. The logistic regression uses a separate 6,000 / 2,000 / 2,000 split and asks when a risk estimate should go to a person instead of stopping the line. Scores from one split are not compared with scores from the other.
+Two complementary experiments sit side by side. They are not one leaderboard. The Random Forest uses this repository's grouped split, about 8,000 training runs and 2,000 test runs, with explainability, monitoring, and an evidence pack. The logistic regression is a separate study on the Stanford Probability for AI (PAI) showcase, [When can a failure probability stop the line?](https://pai.stanford.edu/showcase). It uses a 6,000 / 2,000 / 2,000 split and asks when a failure probability should stop a line and when it should go to a person. Its counts stay in the PAI section below.
 
 [![CI](https://github.com/tshapedconsultant/Predictive-Responsible-Maintenance/actions/workflows/ci.yml/badge.svg)](https://github.com/tshapedconsultant/Predictive-Responsible-Maintenance/actions/workflows/ci.yml)
 [![Python 3.11+](https://img.shields.io/badge/python-3.11%2B-3776AB?logo=python&logoColor=white)](https://www.python.org/)
@@ -17,6 +17,7 @@ GitHub: [tshapedconsultant/Predictive-Responsible-Maintenance](https://github.co
 ## 📋 Table of Contents
 
 - [Overview](#overview)
+- [Probability for AI (PAI)](#probability-for-ai-pai)
 - [Test metrics without running code](docs/TEST_METRICS.md#what-to-read-first)
 - [Features](#features)
 - [Installation](#installation)
@@ -47,6 +48,98 @@ This project implements an end-to-end machine learning pipeline for predicting m
 - **Compliance Reporting**: Automated PDF generation for Responsible AI governance
 
 The pipeline is designed with Responsible AI principles in mind: transparency, fairness, and **documented alignment** with regulatory themes — not a certification or conformity assessment. Training uses a **grouped split by machine UDI**, **train-only** encoder/imputer/scaler, and **no failure-mode or identity columns** as features. Headline ~99% accuracy on this dataset was a leakage artifact (see [No-leakage protocol](#no-leakage-protocol) and [EU AI Act alignment](#eu-ai-act-alignment-not-certification)). Accuracy is still a weak headline: on the current test split, 61 of 2,000 runs failed, so a model that never predicts failure is already 96.95% accurate. The numbers a reader can check without running code are in [docs/TEST_METRICS.md](docs/TEST_METRICS.md). They lead with false-negative rate by machine type. PR-AUC, Brier score, and calibration error are not in that pack.
+
+## Probability for AI (PAI)
+
+[Probability for AI](https://pai.stanford.edu/) (PAI) is Stanford's course. The companion study is [When can a failure probability stop the line?](https://pai.stanford.edu/showcase).
+
+The question is when a failure probability should stop a line on its own, and when it should go to a person. Each run fails or survives. Two logistic models estimate the failure probability as a logistic function of a weighted sum. The inputs are three stress features, standardized in training standard-deviation units, plus machine type:
+
+- Temperature gap [K]: process temperature minus air temperature.
+- Mechanical power [W].
+- Tool wear × torque [min·Nm].
+- Machine type: Type L and Type M, each against Type H.
+
+That is four inputs. This repository's forest uses nine, including the five raw sensor readings, and it stores type as an integer code. The logistic split is 6,000 training runs, 2,000 validation runs, and 2,000 locked-test runs. The forest split is the grouped 8,000 / 2,000 split in [docs/TEST_METRICS.md](docs/TEST_METRICS.md) and [docs/RF_CALIBRATION.md](docs/RF_CALIBRATION.md).
+
+Model A maximizes ordinary log-likelihood. Every training run has weight 1. Model B gives weight 15.08 to each failure and weight 0.52 to each survival, so a failure weighs about 29 times a survival. Those weights are the logistic study's. They are not `class_weight='balanced'` on this forest. Both logistic models are scored with ordinary log10 likelihood, where closer to zero is better, and with the average gap between predicted risk and the observed failure rate. The forest's natural-log loss is in nats, so the two scores do not share a scale.
+
+Runs inside one probability bin do not share a single failure chance, so the failure count in a bin is Poisson-binomial. A Wilson interval on that bin is a binomial approximation of the observed fraction.
+
+The study uses the synthetic UCI AI4I 2020 Predictive Maintenance Dataset (CC BY 4.0). The figures describe calibration and the governance choice on that benchmark. They are not field-validated failure probabilities, and they are not a reason to stop live equipment.
+
+### Decision, written before the locked test
+
+Neither model justifies an automatic stop at 0.50.
+
+On validation, 73 of 2,000 runs failed (3.65%). Model B's average gap is 0.3417 and its log10 likelihood is -452.97. Its mean predicted probability is 37.8%. At average stress it predicts 24.1% for Type H and 41.5% for Type L. Model A's average gap is 0.0078 and its log10 likelihood is -116.08. Its mean predicted probability is 3.3%. At average stress it predicts 1.0% for Type H and 1.8% for Type L. Only 4 validation runs reach 0.50. Model A is the score to put in front of a person. Model B is not a switch for the line.
+
+Simulated stops at 0.50 on validation:
+
+| Outcome | Model A | Model B |
+| --- | ---: | ---: |
+| Stops | 4 | 538 |
+| Failures caught | 4 | 51 |
+| Stops on a run that survived | 0 | 487 |
+| Failures left below 0.50 | 69 | 22 |
+
+### Locked test
+
+The locked test was opened once. The parameters and the training standardization stayed fixed. 67 of 2,000 runs failed (3.4%).
+
+| | Model A | Model B |
+| --- | ---: | ---: |
+| Mean predicted probability | 3.4% | 38.5% |
+| log10 likelihood (closer to 0 is better) | -91.53 | -455.71 |
+| Average calibration gap | 0.0109 | 0.3515 |
+
+Simulated stops at 0.50 on the locked test:
+
+| Outcome | Model A | Model B |
+| --- | ---: | ---: |
+| Stops | 3 | 559 |
+| Failures caught | 3 | 55 |
+| Stops on a run that survived | 0 | 504 |
+| Failures left below 0.50 | 64 | 12 |
+
+Model A caught the 3 runs it flagged and left 64 failures below the cutoff. Model B stopped 504 runs that survived. A Model B score of 0.50 is not a 50% chance of failure.
+
+### The cutoff is a cost
+
+If an unnecessary stop costs `C_stop` and a missed failure costs `C_miss`, the break-even threshold is:
+
+```
+t* = C_stop / (C_stop + C_miss)
+```
+
+A threshold of 0.10 says a missed failure costs 9 times an unnecessary stop. A threshold of 0.15 says it costs about 5.7 times as much. Those cutoffs are policy choices. On the locked test, Model A at 0.10 catches 40 of 67 failures and stops 119 runs that survived. At 0.15 it catches 29 of 67 and stops 61 runs that survived. Model B at 0.50 catches 55 of 67 and stops 504 runs that survived.
+
+Counted on validation, separately: Model A catches 33 of 73 failures at 0.10, with 123 stops on runs that survived, and 27 of 73 at 0.15, with 58 such stops. Model B at 0.50 catches 51 of 73, with 487 such stops.
+
+### What the fit does not support
+
+The weight ratio moves more than the intercept. `ln(15.08 / 0.52) = 3.37`. Model B's intercept sits 3.49 log-odds above Model A's, and the mechanical-power coefficient falls from 0.7142 to 0.2035. Model B is not Model A shifted upward.
+
+Model A exceeds 0.50 on 4 validation runs and 3 locked-test runs. That tail is too small to justify an unsupervised shutdown.
+
+On the locked test, two mid-range bins of Model A sit below the observed rate: 0.3 to 0.4 (15 runs, mean prediction 0.34, 9 failures) and 0.4 to 0.5 (4 runs, mean prediction 0.46, 4 failures).
+
+Random failures (RNF) are not visible in the three stress sensors. The locked test includes 3 runs flagged RNF, and 1 of those failed. The flag stays out of the inputs. Using it would leak the label.
+
+Model A's power slope is a single positive number, 0.7142, so predicted risk rises with power and the low-power side stays quiet. On the locked test, 18 failures were above 9,000 W (mean Model A probability 0.24) and 2 were below 3,500 W (mean probability 0.0007). A squared power term, fit on the validation rows only, has quadratic coefficient 0.7793 and a linear coefficient of 0.0942. Validation log10 likelihood moves from -116.08 to -98.74, and the average gap is 0.0095. Across the 7 validation failures below 3,500 W the mean prediction moves from 0.0012 to 0.72. Across the 8 validation failures above 9,000 W it moves from 0.18 to 0.62. That check never used the locked test, and it does not replace Model A.
+
+Parameters are log-odds. Stress coefficients are per training standard deviation. Type H is the baseline. A negative temperature-gap slope means risk rises as the gap gets smaller. At training-average stress, Model A is 1.0% for Type H, 1.2% for Type M, and 1.8% for Type L. Model B is 24.1%, 32.0%, and 41.5%.
+
+| Parameter | Model A | Model B |
+| --- | ---: | ---: |
+| Intercept, Type H at average stress | -4.6365 | -1.1463 |
+| Temperature gap | -0.6163 | -0.5585 |
+| Mechanical power | 0.7142 | 0.2035 |
+| Wear × torque | 0.6931 | 0.5631 |
+| Type L versus Type H | 0.6138 | 0.8037 |
+| Type M versus Type H | 0.2167 | 0.3947 |
+
+Source: UCI AI4I 2020 Predictive Maintenance Dataset, CC BY 4.0, UCI Machine Learning Repository. The showcase page also has the slider and the hypothetical run. Those controls use the frozen parameters above. They do not refit the models, and they do not operate equipment.
 
 ## ✨ Features
 
@@ -85,7 +178,7 @@ The pipeline is designed with Responsible AI principles in mind: transparency, f
 - **Artifact dashboard**: A Streamlit page that reads static files in `artifacts/`. It is not a live connection to plant telemetry
 - **Performance Metrics**: Visual display of accuracy, precision, recall, F1 score
 - **Train/holdout comparison visualization**: Interactive charts of the Holm-adjusted comparison between the training split and the holdout
-- **Fairness Dashboard**: Visual comparison of performance across machine types
+- **Product-type page**: Visual comparison of performance across machine types L, M, and H
 - **Feature Importance**: Interactive charts for model and SHAP feature importance
 - **File status**: Whether the artifact files are present on disk
 
@@ -176,52 +269,61 @@ The dashboard reads static files in `artifacts/`. It does not monitor a live pla
 
 ## 📁 Project Structure
 
+Tracked files. A local run writes models, metrics, plots, and `evidence-pack.json` under `artifacts/`. Those generated files are gitignored, as are `logs/*.csv` and `coverage.json`. The PDF from `make_compliance_report.py` is `compliance_report.pdf` in the repository root, and that file is gitignored too.
+
 ```
 Predictive-Responsible-Maintenance/
 │
-├── ml_pipeline.py              # Main ML pipeline script
-├── make_compliance_report.py   # Compliance report generator
-├── run_pipeline.py             # Entry point for complete pipeline
-├── dashboard.py                # Streamlit monitoring dashboard
-├── requirements.txt            # Python dependencies
-├── README.md                   # This file
+├── ml_pipeline.py              # Random Forest training and evaluation
+├── make_compliance_report.py   # Local PDF from artifacts
+├── run_pipeline.py             # Train, then write the PDF
+├── dashboard.py                # Local Streamlit page over artifacts/
+├── requirements.txt
+├── pytest.ini
+├── README.md
+├── AGENTS.md                   # Limits for agents working in this repo
+├── CONTRIBUTING.md
+├── SECURITY.md
+├── COMPLIANCE_REPORTING.md
+├── DASHBOARD_GUIDE.md
+├── DASHBOARD_TROUBLESHOOTING.md
+├── QUICK_START_DASHBOARD.md
+├── LICENSE
+├── .env.example                # No secrets. CI does not read it
+├── .gitignore
 │
-├── .github/workflows/ci.yml    # pytest + evidence-pack artifact
+├── .cursor/rules/
+│   └── 00-project-guardrails.mdc  # Points agents at AGENTS.md
+├── .github/workflows/
+│   └── ci.yml                  # pytest on 3.11 and 3.12, then the evidence pack
+│
 ├── scripts/
-│   ├── export_evidence_pack.py # Deterministic JSON pack + sha256 sidecar
+│   ├── export_evidence_pack.py # evidence-pack.json and SHA-256 sidecar
+│   ├── rf_calibration_check.py # This forest only, 8,000/2,000 split
 │   ├── start_dashboard.bat     # Windows launcher, port 8502
-│   └── run_dashboard.bat       # Windows launcher, port 8501
+│   ├── run_dashboard.bat       # Windows launcher, Streamlit default port 8501
+│   └── __init__.py
 │
 ├── dataset/
-│   └── ai4i2020.csv            # Training dataset
+│   └── ai4i2020.csv
 │
-├── artifacts/                  # Generated outputs (gitignored content)
-│   ├── rf_model.pkl            # Trained model
-│   ├── preprocessor.pkl        # Train-only encoder / imputer / scaler
-│   ├── model_metrics.json     # Test-set performance metrics
-│   ├── evidence-pack.json      # CI audit snapshot
-│   ├── evidence-pack.sha256    # SHA-256 of the pack bytes
-│   ├── lime_meta.json          # LIME explanations
-│   ├── shap_meta.json          # SHAP explanations
-│   ├── drift_report.csv        # Drift detection results
-│   ├── fairness_report.json    # Fairness analysis (test set)
-│   └── *.png                   # SHAP visualizations
-│
-├── logs/                       # Example rows only, not an approval log
-│   └── alert_logs.csv          # Illustrative CSV, not a decision audit trail
-│
-├── tests/                      # Unit tests
-│   ├── test_ml_pipeline.py     # Tests for ML pipeline
-│   ├── test_no_leakage.py      # Grouped split / train-only fit / forbidden features
+├── tests/
+│   ├── test_ml_pipeline.py
+│   ├── test_no_leakage.py      # Grouped split, train-only fit, forbidden features
 │   ├── test_export_evidence_pack.py
-│   └── test_compliance_report.py
+│   ├── test_compliance_report.py
+│   ├── test_rf_calibration.py
+│   └── __init__.py
 │
-└── docs/
-    ├── TEST_METRICS.md         # Stored test snapshot, not regenerated by CI
-    ├── RF_CALIBRATION.md       # This forest only, 8,000/2,000 split
-    ├── rf_calibration.json
-    ├── Predictive_Maintenance_System_Guide.docx
-    └── Responsible AI for Predictive Maintenance_ A Compl... .pdf  # Historical. Moved in 571b0a3. Not a current export.
+├── docs/
+│   ├── TEST_METRICS.md         # Stored test snapshot. CI does not regenerate it
+│   ├── RF_CALIBRATION.md       # This forest only, 8,000/2,000 split
+│   ├── rf_calibration.json
+│   ├── Predictive_Maintenance_System_Guide.docx          # Historical guide
+│   └── Responsible AI for Predictive Maintenance_ A Compl... .pdf  # Historical. Moved in 571b0a3
+│
+├── artifacts/.gitkeep          # Keeps the directory. Generated files stay gitignored
+└── logs/.gitkeep               # Keeps the directory. CSV and log files stay gitignored
 ```
 
 ## 📖 Usage
@@ -260,7 +362,7 @@ Modify `make_compliance_report.py` to:
 
 **Characteristics:**
 - **Size**: 10,000 samples
-- **Columns**: 14 original columns in the UCI file. The model uses 9 inputs: Type, 5 sensor readings, and 3 engineered features (`Temp_diff`, `Power`, `Tool_wear_Torque`). `OSF_risk` was removed because it leaked the OSF label.
+- **Columns**: 14 original columns in the UCI file. The model uses 9 inputs: Type, 5 sensor readings, and 3 engineered features (`Temp_diff`, `Power [W]`, `Tool_wear_Torque`). `OSF_risk` was removed because it leaked the OSF label. `OSF_threshold` is on the same forbidden list.
 - **Target**: Binary classification (Machine failure: 0/1)
 - **Machine Types**: L (Low quality), M (Medium), H (High quality)
 - **Failure Modes**: TWF, HDF, PWF, OSF, RNF
@@ -280,7 +382,7 @@ Modify `make_compliance_report.py` to:
 - **Max Depth**: 10 (prevents overfitting)
 - **Class Weight**: Balanced (handles class imbalance)
 
-**Calibration note.** Balanced class weights are a methodological risk for any score that is later read as a probability. A separate logistic-regression study, with its own 6,000 / 2,000 / 2,000 split, found that those weights improved recall at a 0.50 cutoff and destroyed calibration. That study does not measure this Random Forest, and its scores are not comparable with this repository's 8,000 / 2,000 split. The logistic page is [When can a failure probability stop the line?](https://pai.stanford.edu/showcase). A calibration check of this forest, balanced against unweighted, on this repository's split only, is [docs/RF_CALIBRATION.md](docs/RF_CALIBRATION.md).
+**Calibration note.** Reading a weighted score as a probability is a methodological risk. This forest's check of `class_weight='balanced'` against an unweighted forest, on this repository's split only, is [docs/RF_CALIBRATION.md](docs/RF_CALIBRATION.md). The PAI logistic study uses other weights, 15.08 on each failure and 0.52 on each survival, and it reports log10 likelihood. That decision is in [Probability for AI (PAI)](#probability-for-ai-pai).
 
 - **Random State**: 42 (reproducibility)
 
@@ -295,7 +397,7 @@ Modify `make_compliance_report.py` to:
 8. `Power [W]` - Calculated power (engineered from sensors)
 9. `Tool_wear_Torque` - Combined stress metric (engineered from sensors)
 
-**Never used as features:** `UDI`, `Product ID`, `Machine failure`, `TWF`, `HDF`, `PWF`, `OSF`, `RNF`, and `OSF_risk` (the last one reconstructed the synthetic OSF labeling thresholds).
+**Never used as features:** `UDI`, `Product ID`, `Machine failure`, `TWF`, `HDF`, `PWF`, `OSF`, `RNF`, `OSF_risk`, and `OSF_threshold`. `OSF_risk` reconstructed the synthetic OSF labeling thresholds. `tests/test_no_leakage.py` rejects both `OSF_risk` and `OSF_threshold`.
 
 ### Feature Engineering Details
 
@@ -357,8 +459,8 @@ The generated `compliance_report.pdf` includes:
 
 1. **Executive Summary**
    - Model performance metrics
-   - Drift detection status
-   - Fairness assessment
+   - Train-versus-holdout status
+   - Product-type performance
    - Explainability availability
 
 2. **Model Performance**
@@ -504,7 +606,7 @@ The reports document **alignment themes**, not legal compliance or certification
   ```
   `overall_*` is a real numeric score from the **held-out test split** (the pipeline does not emit `null`). `metrics_scope` makes that explicit.
 
-- **`drift_report.csv`**: Drift detection results per feature
+- **`drift_report.csv`**: Kolmogorov-Smirnov comparison of the training split and the holdout, with a Holm adjustment. The filename is historical. The file is not live plant drift.
 - **`lime_meta.json`**: LIME explanations for sample predictions
 - **`shap_meta.json`**: SHAP global importance and sample explanations
 
@@ -602,14 +704,15 @@ Tests are organized by module:
   - Data loading and preprocessing
   - Model training
   - Explainability generation
-  - Drift detection
-  - Fairness analysis (test set)
+  - Train-versus-holdout check
+  - Product-type performance on the test set
 - **`test_no_leakage.py`**: Fails if leakage returns
-  - Forbidden columns (UDI, Product ID, TWF/HDF/PWF/OSF/RNF, OSF_risk) stay out of X
+  - Forbidden columns (UDI, Product ID, TWF/HDF/PWF/OSF/RNF, OSF_risk, OSF_threshold) stay out of X
   - Grouped split: no UDI in both train and test
   - Scaler / imputer / encoder means and classes come from train only
 - **`test_export_evidence_pack.py`**: Pack writes JSON + sha256 and the digest matches the file bytes
 - **`test_compliance_report.py`**: Tests for report generation
+- **`test_rf_calibration.py`**: Locks the calibration-check helpers for this forest. It does not score the PAI logistic study
 
 ### Writing New Tests
 
@@ -658,7 +761,7 @@ A matching SHA-256 shows that the file bytes match the digest. It does not show 
 | Train-only fit | `LabelEncoder`, median `SimpleImputer`, and `StandardScaler` are fit on **train** and applied to test |
 | No future / label features | Failure-mode flags `TWF/HDF/PWF/OSF/RNF` are outcomes, not inputs |
 | No identity features | `UDI` and `Product ID` are excluded |
-| No OSF_risk | That column copied the synthetic OSF labeling thresholds (11000/12000/13000) |
+| No OSF_risk or OSF_threshold | `OSF_risk` copied the synthetic OSF labeling thresholds (11000/12000/13000). `OSF_threshold` is forbidden with it |
 | Test-only evaluation | Accuracy and fairness reports use the held-out test frame only |
 
 `tests/test_no_leakage.py` is the regression net: if those controls are reverted, CI should fail.
@@ -673,7 +776,7 @@ Leakage is the concrete failure mode these articles care about: a test set that 
 | --- | --- | --- |
 | `OSF_risk` / failure-mode flags reconstruct the label; scaler fit on full data; random split by row; metrics on train+test | **Art. 10** Data and data governance | `GroupShuffleSplit` by `UDI`; train-only encoder / imputer / scaler; drop identity and failure-mode columns |
 | Reporting ~99% accuracy that is a leakage artifact | **Art. 13** Transparency / instructions for use | `evaluation_set` / `metrics_scope` = `test_only`; hashed evidence pack; docs show schema, not a headline score |
-| Inflated accuracy hides residual risk of missed failures | **Art. 9** Risk management | Honest test-set metrics; FNR-by-type fairness; drift detection |
+| Inflated accuracy hides residual risk of missed failures | **Art. 9** Risk management | Honest test-set metrics; false-negative rate by product type; train-versus-holdout check |
 | No replayable record of split, forbidden features, or git SHA | **Art. 11** + **Annex IV** technical documentation | `evidence-pack.json` + SHA-256 — a lightweight Annex IV-style artifact, **not** a full technical file |
 | Leakage-inflated accuracy cited as model quality | **Art. 15** Accuracy, robustness, cybersecurity | Accuracy measured on the held-out grouped test split only |
 
@@ -792,32 +895,16 @@ This project includes comprehensive documentation for Responsible AI practices i
 6. **[docs/TEST_METRICS.md](docs/TEST_METRICS.md)**
    - Test-set false-negative rates a reader can see without running code
 
-7. **Generated Compliance Reports**
-   - `compliance_report.pdf` - Automated Responsible AI compliance report
-   - Generated after running the ML pipeline. It is not stored in the repository.
+7. **[docs/RF_CALIBRATION.md](docs/RF_CALIBRATION.md)**
+   - Calibration of this forest on the 8,000 / 2,000 split. Separate from the PAI logistic study
 
-### Documentation Structure
+8. **[Probability for AI (PAI)](#probability-for-ai-pai)**
+   - The logistic decision, its counts, and its log-odds parameters. Those figures stay in that section
 
-```
-Predictive-Responsible-Maintenance/
-├── README.md                              # Main project documentation
-├── CONTRIBUTING.md                        # How to contribute
-├── SECURITY.md                            # Secrets and leakage integrity
-├── COMPLIANCE_REPORTING.md                # Compliance reporting guide
-├── DASHBOARD_GUIDE.md                     # Monitoring dashboard guide
-├── QUICK_START_DASHBOARD.md
-├── .env.example                           # No secrets required
-├── .github/workflows/ci.yml               # pytest + evidence pack
-├── scripts/export_evidence_pack.py
-├── scripts/start_dashboard.bat
-├── scripts/run_dashboard.bat
-└── docs/
-    ├── TEST_METRICS.md
-    ├── RF_CALIBRATION.md
-    ├── rf_calibration.json
-    ├── Predictive_Maintenance_System_Guide.docx
-    └── Responsible AI for Predictive Maintenance_ A Compl... .pdf  # Historical. Moved in 571b0a3. Not a current export.
-```
+9. **Generated compliance report**
+   - `compliance_report.pdf` is written after the pipeline. It is gitignored
+
+The tracked layout is [Project Structure](#project-structure). `DASHBOARD_TROUBLESHOOTING.md` sits next to the other dashboard guides. `AGENTS.md` is the limit file for agents.
 
 ### Quick Links
 
@@ -845,7 +932,8 @@ Copyright © 2024–2026 **Andrés Lage** ([tshapedconsultant](https://github.co
 
 - **Dataset**: AI4I 2020 Predictive Maintenance Dataset (Kaggle)
 - **Libraries**: scikit-learn, LIME, SHAP, ReportLab
-- **Inspiration**: Responsible AI best practices and MLOps principles
+- **Probability for AI (PAI)**: [When can a failure probability stop the line?](https://pai.stanford.edu/showcase). The logistic decision is summarized above. Its counts are separate from this forest
+- **Inspiration**: Responsible AI practices and the questions that course asks about a probability
 
 ## 📞 Contact & Support
 

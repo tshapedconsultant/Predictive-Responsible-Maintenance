@@ -6,7 +6,7 @@ Those JSON files do not store a git SHA or a hash of the model file. This page i
 
 L, M, and H are product subgroups, not demographic groups. The rates below are missed failures within each product type.
 
-This snapshot is not the logistic-regression study. That study uses 6,000 / 2,000 / 2,000. A later calibration check of this repository's Random Forest, on the 8,000 / 2,000 split only, is in [RF_CALIBRATION.md](RF_CALIBRATION.md). It is a different fit. Do not line the two up as a contest.
+This snapshot is the forest on the grouped 8,000 / 2,000 split. The logistic study on the Stanford Probability for AI (PAI) showcase, [When can a failure probability stop the line?](https://pai.stanford.edu/showcase), uses 6,000 / 2,000 / 2,000, four inputs, and log10 likelihood. Its counts are in the README section "Probability for AI (PAI)". A later calibration check of this forest, on the 8,000 / 2,000 split only, is in [RF_CALIBRATION.md](RF_CALIBRATION.md).
 
 ## What to read first
 
@@ -26,4 +26,4 @@ Other stored test-set figures, from the same fairness file: precision 65.00%, re
 
 ## Not in this September snapshot
 
-PR-AUC and expected calibration error were not computed for the 2 September files. A later refit of this forest reports Brier score, natural-log loss, calibration slope, and a reliability table in [RF_CALIBRATION.md](RF_CALIBRATION.md). That refit is not this snapshot, and it is not the logistic study.
+PR-AUC and expected calibration error were not computed for the 2 September files. A later refit of this forest reports Brier score, natural-log loss, calibration slope, and a reliability table in [RF_CALIBRATION.md](RF_CALIBRATION.md). That refit is not this snapshot, and it is not the PAI logistic study.

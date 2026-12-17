@@ -28,11 +28,11 @@ python -m streamlit run dashboard.py --server.port 8504
    netstat -ano | findstr :8502
    ```
 
-2. **Kill any stuck Python processes:**
+2. **Stop the process that holds the port.** The last column of `netstat` is the PID. Stop that PID only:
    ```powershell
-   taskkill /F /IM python.exe
+   taskkill /F /PID <pid>
    ```
-   Then try starting again.
+   Closing the Streamlit window does the same thing. Leave other Python processes running.
 
 3. **Check for errors:**
    Run the dashboard command directly (not in background) to see error messages.

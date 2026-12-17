@@ -59,7 +59,7 @@ pip install -r requirements.txt
 - Check if port is already in use: `netstat -ano | findstr :8502`
 
 **"Port already in use"**
-- Kill the process: `taskkill /F /IM python.exe`
+- Stop the PID from the last column of `netstat` (`taskkill /F /PID <pid>`), or close the Streamlit window. Leave other Python processes running.
 - Or use a different port (8503, 8504, etc.)
 
 **"Module not found"**
