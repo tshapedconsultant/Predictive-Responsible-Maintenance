@@ -120,3 +120,7 @@ The student asked Grok 4.7 to apply a review where it held. Models were not refi
 - The Wilson warning stays on the page: the interval is a binomial approximation for the observed fraction in a bin, and it is not an exact Poisson-binomial test. The same sentence sits under the calibration charts.
 - The explorer sliders use `step="any"` so the thumb can sit on the exact training means. Arrow keys and drags still move by 0.1 K, 100 W, and 250 min·Nm. Reset returns to the exact means.
 - `scripts/power_square_validation.py` no longer imports `train_center_scale`. It reads the training mean and standard deviation from `data/train_validation_report.json`. In “What didn’t work”, the locked-test average gap 0.3515 and the validation score −116.08 now come from `app/results.json`. The student’s validation sentence is still quoted as written.
+
+## Video line, 21 December 2026
+
+The student asked to say that the logistic fit is Newton-Raphson written from scratch, not scikit-learn, and that the repository is on their GitHub. That matches `scripts/fit_model.py`: `fit_logistic` builds the gradient and Hessian of the weighted Bernoulli log-likelihood, solves the Newton step with its own linear solver, and halves the step when the score does not rise. The scripts do not import scikit-learn. Both video scripts now include that sentence. The models were not refit, and the locked test was not opened.

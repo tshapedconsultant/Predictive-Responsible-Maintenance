@@ -518,7 +518,6 @@ export default function App() {
       <p className="kicker">Probability for AI</p>
       <p className="course-cite">
         Course: <a href="https://pai.stanford.edu/">Probability for AI</a>, Stanford University.
-        Stanford showcase for this study: [link pending].
       </p>
       <h1>When can a failure probability stop the line?</h1>
       <p>
@@ -768,6 +767,8 @@ export default function App() {
       <p className="footer">
         Data: UCI AI4I 2020 Predictive Maintenance Dataset (CC BY 4.0){' '}
         <a href="https://archive.ics.uci.edu/dataset/601/ai4i+2020+predictive+maintenance+dataset">UCI Machine Learning Repository</a>
+        . GitHub:{' '}
+        <a href="https://github.com/tshapedconsultant">tshapedconsultant</a>
       </p>
     </main>
   );

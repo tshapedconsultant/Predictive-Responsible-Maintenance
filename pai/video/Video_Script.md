@@ -1,6 +1,6 @@
 # 60-second video script
 
-**Spoken length:** 145 words, roughly 58 seconds.
+**Spoken length:** 157 words, roughly 63 seconds.
 **Read this file.** `video/VIDEO-SCRIPT.md` has the same words.
 **Say the numbers as words:** “point zero one”, “point three five”, “point five zero”, “five hundred fifty-nine”, “five hundred four”, “sixty-four”.
 
@@ -14,13 +14,13 @@ The stop slider can stay at 0.50. That is the line these words describe. Do not 
 
 > In a factory, stopping a line by mistake is brutally expensive. Can we trust a predicted failure probability to stop it automatically?
 
-## [0:09–0:31] The model (55 words)
+## [0:09–0:35] The model (67 words)
 
 *Visual: the opening paragraphs, then the dataset-limitation box. If there is time, drag one slider in “Try a machine run”. Those probabilities use the frozen parameters. Do not say that the model is being refit.*
 
-> Each run fails or survives: a Bernoulli trial. These runs are synthetic, not a factory log. The failure probability is sigma of a weighted sum of temperature gap, mechanical power, and tool wear times torque. Model A counts every run once. Model B upweights failures. The score is the log base 10 likelihood. Higher is better.
+> Each run fails or survives: a Bernoulli trial. These runs are synthetic, not a factory log. The failure probability is sigma of a weighted sum of temperature gap, mechanical power, and tool wear times torque. Model A counts every run once. Model B upweights failures. The score is the log base 10 likelihood. Higher is better. Newton-Raphson, from scratch, not scikit-learn. The repository is on my GitHub.
 
-## [0:31–0:58] Locked test, opened once (68 words)
+## [0:35–0:63] Locked test, opened once (68 words)
 
 *Visual: locked-test calibration chart, then the plant-stop table with the slider still at 0.50. Point at the locked-test table, not the validation table.*
 
